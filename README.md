@@ -32,7 +32,25 @@ For auto-labelling (OWLv2, LocateAnything-3B) also install the inference extras:
 pip install -e .[inference]
 ```
 
-This pulls `torch`, `transformers`, `accelerate`. Needs ~6 GB disk. Uses CUDA if available, falls back to CPU (slow).
+This pulls `torch`, `transformers`, `accelerate`, `ultralytics`. Needs ~6 GB disk. Uses CUDA if available, falls back to CPU (slow).
+
+### Pre-download the built-in models (optional, one-time)
+
+So the first **Run** button click doesn't stall on a download:
+
+```bash
+python -m gcv pull
+```
+
+Downloads OWLv2 (~1.5 GB) and LocateAnything-3B (~6 GB) into the Hugging Face cache (`~/.cache/huggingface/hub/`). Already-cached models are skipped.
+
+Pull specific models:
+
+```bash
+python -m gcv pull google/owlv2-base-patch16-ensemble some/other-repo
+```
+
+For a strict no-network guarantee at runtime, set `HF_HUB_OFFLINE=1` before `gcv serve`.
 
 Optional — use a virtualenv:
 
@@ -127,10 +145,15 @@ Generic-CV-Thing-V2/
 ├── models/                       # drop .pt files here
 │   ├── can_detector_v3.pt
 │   └── parts_yolov11n.pt
-└── projects/                     # auto-created per uploaded video
+├── projects/                     # auto-created per uploaded video
+└── exports/                      # every COCO export persisted here (<project>_<timestamp>.zip)
 ```
 
-Override the folder with `--models-dir D:/weights` or env `GCV_MODELS_DIR`.
+Override folders with `--models-dir`, `--data-dir`, `--exports-dir` or env `GCV_MODELS_DIR`, `GCV_DATA_DIR`, `GCV_EXPORTS_DIR`.
+
+### Open folders from the UI
+
+Header → **📁 projects / 📁 models / 📁 exports** buttons open the respective folder in your OS file manager (Explorer on Windows, Finder on macOS, xdg-open on Linux). Works because the server runs on the same machine as your browser.
 
 ## Status
 

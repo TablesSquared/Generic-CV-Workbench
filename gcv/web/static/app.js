@@ -89,6 +89,20 @@ function gcv() {
       this.projects = await (await fetch("/api/projects")).json();
     },
 
+    async openFolder(which) {
+      try {
+        const r = await fetch("/api/open_folder", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({which}),
+        });
+        const j = await r.json();
+        if (!r.ok) { this.status = "open failed: " + (j.error || r.statusText); return; }
+        this.status = "opened " + j.path;
+        setTimeout(() => this.status = "ready", 1500);
+      } catch (e) { this.status = "open failed: " + e.message; }
+    },
+
     async delProject(id) {
       if (!confirm("Delete project " + id + "?")) return;
       await fetch("/api/projects/" + id, {method: "DELETE"});

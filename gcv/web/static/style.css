@@ -25,7 +25,13 @@ nav button {
 nav button.active { background: var(--panel2); border-color: var(--border); }
 nav button:disabled { color: var(--muted); cursor: not-allowed; }
 .spacer { flex: 1; }
-.status { color: var(--muted); font-size: 12px; }
+.folderbtns { display: flex; gap: 4px; }
+.folderbtns button {
+  background: var(--panel2); border: 1px solid var(--border); color: var(--fg);
+  padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+}
+.folderbtns button:hover { background: var(--border); }
+.status { color: var(--muted); font-size: 12px; margin-left: 8px; }
 
 main { padding: 16px; }
 
