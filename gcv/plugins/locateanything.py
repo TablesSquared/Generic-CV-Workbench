@@ -11,7 +11,8 @@ from .registry import register
 
 MODEL_ID = "nvidia/LocateAnything-3B"
 MAX_IMAGE_SIDE = 1024
-MAX_NEW_TOKENS = 2048
+MAX_NEW_TOKENS = 512  # [cheesecake] dropped from 2048 — boxes are ~10 tokens each, 512 fits ~50 boxes
+GENERATION_MODE = "fast"  # [cheesecake] fast | hybrid | slow — fast ~2-3x speedup, minor accuracy loss
 _BOX_RE = re.compile(r"<box><(\d+)><(\d+)><(\d+)><(\d+)></box>")
 
 
@@ -40,6 +41,7 @@ class LocateAnything(Labeller):
         queries: list[str],
         threshold: float,   # unused; LocateAnything is generative
         progress: Callable[[int, int], None] | None = None,
+        on_frame=None,
     ) -> dict[int, list[Detection]]:
         import torch
         from transformers import AutoModel, AutoProcessor, AutoTokenizer
@@ -91,7 +93,7 @@ class LocateAnything(Labeller):
                                 tokenizer=tokenizer,
                                 max_new_tokens=MAX_NEW_TOKENS,
                                 use_cache=True,
-                                generation_mode="hybrid",
+                                generation_mode=GENERATION_MODE,
                                 temperature=0.7,
                                 do_sample=True,
                                 top_p=0.9,
@@ -113,6 +115,8 @@ class LocateAnything(Labeller):
                             confidence=1.0,
                         ))
                 out[frame_i] = dets
+                if on_frame:
+                    on_frame(frame_i, dets)
                 done += 1
                 if progress:
                     progress(done, len(frames))

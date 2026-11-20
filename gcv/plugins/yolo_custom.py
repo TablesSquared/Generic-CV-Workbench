@@ -36,6 +36,7 @@ class YoloCustom(Labeller):
         queries: list[str],
         threshold: float,
         progress: Callable[[int, int], None] | None = None,
+        on_frame=None,
     ) -> dict[int, list[Detection]]:
         from ultralytics import YOLO
 
@@ -48,9 +49,15 @@ class YoloCustom(Labeller):
         out: dict[int, list[Detection]] = {}
         done = 0
 
+        try:
+            import torch
+            use_half = torch.cuda.is_available()
+        except ImportError:
+            use_half = False
+
         for batch in chunked(frames, BATCH_SIZE):
             paths = [str(p) for _, p in batch]
-            results = model.predict(paths, conf=threshold, verbose=False)
+            results = model.predict(paths, conf=threshold, verbose=False, half=use_half)
             for (frame_i, _), r in zip(batch, results):
                 dets: list[Detection] = []
                 boxes = r.boxes
@@ -68,6 +75,8 @@ class YoloCustom(Labeller):
                             confidence=float(boxes.conf[i].item()),
                         ))
                 out[frame_i] = dets
+                if on_frame:
+                    on_frame(frame_i, dets)
             done += len(batch)
             if progress:
                 progress(done, len(frames))
