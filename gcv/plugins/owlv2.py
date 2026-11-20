@@ -8,13 +8,14 @@ from .base import Detection, Labeller, chunked
 from .registry import register
 
 
-OWL_MODEL = "google/owlv2-large-patch14-ensemble"
-BATCH_SIZE = 8  # [cheesecake] bumped from 4 — 4070 handles 8 easily on owlv2-large
+BATCH_SIZE = 8  # [cheesecake] 4070 handles 8 easily on owlv2-large fp16
 
 
 class OwlV2(Labeller):
-    name = "owlv2"
-    display_name = "OWLv2 (google/owlv2-large-patch14-ensemble)"
+    def __init__(self, model_id: str, size: str):
+        self.model_id = model_id
+        self.name = f"owlv2:{size}"
+        self.display_name = f"OWLv2 {size} ({model_id})"
 
     def available(self) -> tuple[bool, str]:
         for mod in ("torch", "transformers"):
@@ -35,10 +36,10 @@ class OwlV2(Labeller):
 
         device = "cuda" if torch.cuda.is_available() else "cpu"
         dtype = torch.float16 if device == "cuda" else torch.float32
-        processor = Owlv2Processor.from_pretrained(OWL_MODEL)
+        processor = Owlv2Processor.from_pretrained(self.model_id)
         model = (
             Owlv2ForObjectDetection
-            .from_pretrained(OWL_MODEL, dtype=dtype)
+            .from_pretrained(self.model_id, dtype=dtype)
             .to(device)
             .eval()
         )
@@ -50,7 +51,7 @@ class OwlV2(Labeller):
         try:
             for batch in chunked(frames, BATCH_SIZE):
                 pil_images = [Image.open(p).convert("RGB") for _, p in batch]
-                sizes = [img.size for img in pil_images]  # (w, h)
+                sizes = [img.size for img in pil_images]
                 inputs = processor(
                     text=[owl_queries] * len(pil_images),
                     images=pil_images,
@@ -62,7 +63,6 @@ class OwlV2(Labeller):
                 target_sizes = torch.tensor(
                     [[h, w] for w, h in sizes], device=device
                 )
-                # transformers v5 renamed this; fall back through older names.
                 pp = (
                     getattr(processor, "post_process_grounded_object_detection", None)
                     or getattr(processor, "post_process_object_detection", None)
@@ -96,4 +96,6 @@ class OwlV2(Labeller):
         return out
 
 
-register(OwlV2())
+# Register both sizes. Base is ~3x smaller + faster, slightly less accurate.
+register(OwlV2("google/owlv2-large-patch14-ensemble", "large"))
+register(OwlV2("google/owlv2-base-patch16-ensemble", "base"))
