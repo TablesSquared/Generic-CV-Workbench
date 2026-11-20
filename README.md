@@ -107,11 +107,30 @@ Lists every project. **Open** reloads a project back into the Label tab. **Expor
 Right panel → **Auto-label** section:
 
 1. Add the classes you want detected (names become prompts).
-2. Pick a model (OWLv2 or LocateAnything-3B).
+2. Pick a model.
 3. Pick a confidence threshold and merge/replace mode.
 4. Click **Run**. The server runs the model on every extracted frame and merges boxes back into the timeline.
 
 Merge mode preserves manual boxes; replace mode wipes everything and starts fresh. Needs `[inference]` extras installed.
+
+#### Built-in models
+
+- **OWLv2** (`google/owlv2-large-patch14-ensemble`) — open-vocabulary, your class names become the prompts. Auto-downloads from HF on first run (~1.5 GB).
+- **NVIDIA LocateAnything-3B** — generative VLM, open-vocabulary. Slow but very expressive.
+
+#### Your own models
+
+Drop Ultralytics YOLO `.pt` files into the `models/` folder (or wherever `--models-dir` points). Each file appears as a `YOLO · <filename>` entry in the model dropdown. Boxes are mapped to project classes by **class-name match** (case-insensitive) — so add a project class with the same name as the one the model was trained on. Detections whose class has no matching project class are silently skipped.
+
+```
+Generic-CV-Thing-V2/
+├── models/                       # drop .pt files here
+│   ├── can_detector_v3.pt
+│   └── parts_yolov11n.pt
+└── projects/                     # auto-created per uploaded video
+```
+
+Override the folder with `--models-dir D:/weights` or env `GCV_MODELS_DIR`.
 
 ## Status
 
