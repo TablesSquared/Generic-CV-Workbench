@@ -10,6 +10,18 @@ def data_dir() -> Path:
     return Path(os.environ.get("GCV_DATA_DIR", Path.cwd() / "projects"))
 
 
+def models_dir() -> Path:
+    d = Path(os.environ.get("GCV_MODELS_DIR", Path.cwd() / "models"))
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def exports_dir() -> Path:
+    d = Path(os.environ.get("GCV_EXPORTS_DIR", Path.cwd() / "exports"))
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 @dataclass
 class Project:
     id: str

@@ -1,12 +1,19 @@
+import os
+import subprocess
+import sys
+import time
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request, send_file
 
 from .coco import build_coco_zip
 from .storage import (
+    data_dir,
     delete_project,
+    exports_dir,
     get_project,
     list_projects,
+    models_dir,
     new_project,
     read_json,
     write_json_atomic,
@@ -14,6 +21,24 @@ from .storage import (
 from .video import transcode_and_extract
 from .. import plugins
 from ..plugins.base import Detection
+
+
+def _folder_paths() -> dict:
+    return {
+        "projects": str(data_dir().resolve()),
+        "models":   str(models_dir().resolve()),
+        "exports":  str(exports_dir().resolve()),
+    }
+
+
+def _open_in_explorer(path: Path) -> None:
+    path = path.resolve()
+    if sys.platform == "win32":
+        os.startfile(str(path))
+    elif sys.platform == "darwin":
+        subprocess.Popen(["open", str(path)])
+    else:
+        subprocess.Popen(["xdg-open", str(path)])
 
 WEB = Path(__file__).resolve().parent.parent / "web" / "static"
 
@@ -188,11 +213,54 @@ def api_export(pid: str):
     meta = read_json(proj.meta_path, {})
     ann = read_json(proj.annotations_path, {})
     blob = build_coco_zip(pid, meta, ann, proj.frames_dir)
+
+    # persist a copy alongside the download
+    ts = time.strftime("%Y%m%d-%H%M%S")
+    filename = f"{pid}_{ts}.zip"
+    (exports_dir() / filename).write_bytes(blob)
+
     return Response(
         blob,
         mimetype="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{pid}_coco.zip"'},
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@app.get("/api/folders")
+def api_folders():
+    return jsonify(_folder_paths())
+
+
+@app.post("/api/open_folder")
+def api_open_folder():
+    body = request.get_json(silent=True) or {}
+    which = body.get("which")
+    paths = _folder_paths()
+    if which not in paths:
+        abort(400, description=f"unknown folder: {which}")
+    try:
+        _open_in_explorer(Path(paths[which]))
+    except Exception as e:
+        abort(500, description=f"could not open folder: {e}")
+    return jsonify({"ok": True, "path": paths[which]})
+
+
+@app.get("/api/exports")
+def api_exports_list():
+    d = exports_dir()
+    out = []
+    for p in sorted(d.glob("*.zip"), key=lambda x: x.stat().st_mtime, reverse=True):
+        s = p.stat()
+        out.append({"name": p.name, "size": s.st_size, "mtime": int(s.st_mtime)})
+    return jsonify(out)
+
+
+@app.get("/api/exports/<name>")
+def api_exports_download(name: str):
+    p = (exports_dir() / name).resolve()
+    if not p.is_file() or exports_dir().resolve() not in p.parents:
+        abort(404)
+    return send_file(p, mimetype="application/zip", as_attachment=True, download_name=name)
 
 
 @app.errorhandler(400)

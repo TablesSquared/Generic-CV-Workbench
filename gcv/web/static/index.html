@@ -18,6 +18,11 @@
       <button disabled title="M6">Convert</button>
     </nav>
     <div class="spacer"></div>
+    <div class="folderbtns">
+      <button @click="openFolder('projects')" title="Open projects/ in Explorer">📁 projects</button>
+      <button @click="openFolder('models')"   title="Open models/ in Explorer">📁 models</button>
+      <button @click="openFolder('exports')"  title="Open exports/ in Explorer">📁 exports</button>
+    </div>
     <div class="status" x-text="status"></div>
   </header>
 
