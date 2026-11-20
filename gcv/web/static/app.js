@@ -81,9 +81,9 @@ function gcv() {
     async runInference() {
       if (!this.project || this.classes.length === 0 || this.inferring) return;
       this.inferring = true;
-      this.inferMsg = "loading model and running — this can take a while";
+      this.inferMsg = "starting job…";
       this.status = "inferring…";
-      this.startBusy(`Running ${this.inferModel} on ${this.project.total_frames} frames… this takes a while`, -1);
+      this.startBusy(`Loading ${this.inferModel}…`, 0);
       try {
         const r = await fetch(`/api/projects/${this.project.id}/infer`, {
           method: "POST",
@@ -96,24 +96,68 @@ function gcv() {
         });
         if (!r.ok) {
           const err = await r.json().catch(() => ({error: r.statusText}));
-          this.inferMsg = "failed: " + (err.error || r.statusText);
-          this.toast("Inference failed: " + (err.error || r.statusText), "error");
-        } else {
-          const res = await r.json();
-          this.inferMsg = `added ${res.added} boxes across ${res.frames_touched} frames`;
-          this.toast(`Added ${res.added} boxes across ${res.frames_touched} frames`, "success");
-          const fresh = await (await fetch(`/api/projects/${this.project.id}`)).json();
-          this.frames = fresh.annotations.frames || {};
-          this.redraw();
+          throw new Error(err.error || r.statusText);
         }
+        const {job_id, total} = await r.json();
+        await this.pollJob(job_id, total);
       } catch (e) {
         this.inferMsg = "failed: " + e.message;
         this.toast("Inference failed: " + e.message, "error");
-      } finally {
         this.inferring = false;
         this.status = "ready";
         this.stopBusy();
       }
+    },
+
+    async pollJob(jobId, total) {
+      const tick = async () => {
+        let j;
+        try {
+          const r = await fetch(`/api/jobs/${jobId}`);
+          if (!r.ok) throw new Error("job disappeared");
+          j = await r.json();
+        } catch (e) {
+          this.inferMsg = "poll failed: " + e.message;
+          this.toast("Poll failed: " + e.message, "error");
+          this.inferring = false;
+          this.status = "ready";
+          this.stopBusy();
+          return;
+        }
+
+        const pct = j.total > 0 ? (j.done / j.total) * 100 : -1;
+        const etaStr = j.eta_s ? ` · ETA ${this.fmtDuration(j.eta_s)}` : "";
+        const label = `${j.model} — ${j.done} / ${j.total} frames${etaStr}`;
+        this.setBusy(pct, label);
+        this.inferMsg = label;
+
+        if (j.status === "running" || j.status === "pending") {
+          setTimeout(tick, 500);
+          return;
+        }
+
+        if (j.status === "done") {
+          this.inferMsg = `added ${j.added} boxes · ${j.frames_touched} frames · ${this.fmtDuration(j.elapsed_s)}`;
+          this.toast(`Added ${j.added} boxes in ${this.fmtDuration(j.elapsed_s)}`, "success");
+          const fresh = await (await fetch(`/api/projects/${this.project.id}`)).json();
+          this.frames = fresh.annotations.frames || {};
+          this.redraw();
+        } else if (j.status === "error") {
+          this.inferMsg = "failed: " + j.error;
+          this.toast("Inference failed: " + j.error, "error");
+        }
+        this.inferring = false;
+        this.status = "ready";
+        this.stopBusy();
+      };
+      tick();
+    },
+
+    fmtDuration(s) {
+      s = Math.max(0, Math.round(s));
+      if (s < 60) return s + "s";
+      const m = Math.floor(s / 60), r = s % 60;
+      return `${m}m ${r}s`;
     },
 
     // --------- projects list
