@@ -6,6 +6,8 @@ from pathlib import Path
 BUILTIN_HF_MODELS = [
     "google/owlv2-large-patch14-ensemble",
     "google/owlv2-base-patch16-ensemble",
+    "IDEA-Research/grounding-dino-tiny",
+    "IDEA-Research/grounding-dino-base",
     "nvidia/LocateAnything-3B",
 ]
 

@@ -7,6 +7,8 @@ from .yolo_custom import discover as _discover_yolo
 # Built-in labellers register themselves on import.
 from . import owlv2 as _owlv2  # noqa: F401
 from . import locateanything as _loc  # noqa: F401
+from . import grounding_dino as _gdino  # noqa: F401
+from . import yolo_world as _yw  # noqa: F401
 
 
 def available() -> list[dict]:
