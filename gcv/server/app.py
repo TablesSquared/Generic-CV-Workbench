@@ -8,6 +8,7 @@ from pathlib import Path
 from flask import Flask, Response, abort, jsonify, request, send_file
 
 from .coco import build_coco_zip
+from .dedup import preview_counts, select_frames
 from .jobs import jobs as job_registry
 from .storage import (
     data_dir,
@@ -248,13 +249,19 @@ def api_export(pid: str):
     proj = get_project(pid)
     if proj is None:
         abort(404)
+    keep_pct = float(request.args.get("keep_pct", 1.0))
     meta = read_json(proj.meta_path, {})
     ann = read_json(proj.annotations_path, {})
-    blob = build_coco_zip(pid, meta, ann, proj.frames_dir)
 
-    # persist a copy alongside the download
+    keep_only = None
+    if keep_pct < 1.0:
+        keep_only = select_frames(proj.frames_dir, keep_pct, ann.get("frames", {}))
+
+    blob = build_coco_zip(pid, meta, ann, proj.frames_dir, keep_only=keep_only)
+
     ts = time.strftime("%Y%m%d-%H%M%S")
-    filename = f"{pid}_{ts}.zip"
+    pct_tag = f"_s{int(keep_pct * 100)}" if keep_pct < 1.0 else ""
+    filename = f"{pid}_{ts}{pct_tag}.zip"
     (exports_dir() / filename).write_bytes(blob)
 
     return Response(
@@ -262,6 +269,16 @@ def api_export(pid: str):
         mimetype="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@app.get("/api/projects/<pid>/dedup_preview")
+def api_dedup_preview(pid: str):
+    proj = get_project(pid)
+    if proj is None:
+        abort(404)
+    keep_pct = float(request.args.get("keep_pct", 0.5))
+    ann = read_json(proj.annotations_path, {})
+    return jsonify(preview_counts(proj.frames_dir, ann.get("frames", {}), keep_pct))
 
 
 @app.get("/api/folders")

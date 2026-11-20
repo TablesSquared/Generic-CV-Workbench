@@ -110,6 +110,8 @@
               <span x-text="frame"></span> / <span x-text="project.total_frames-1"></span>
             </span>
           </div>
+          <canvas id="timeline" class="timeline"
+                  x-effect="drawTimeline(project, classes, frames)"></canvas>
         </div>
 
         <aside class="panel">
@@ -177,9 +179,20 @@
             <div><span>fps</span><code x-text="project.fps"></code></div>
             <div><span>size</span><code x-text="`${project.width}×${project.height}`"></code></div>
           </div>
-          <div class="actions">
-            <button class="btn" @click="exportCoco()" :disabled="busy.active">Export COCO</button>
-            <button class="btn danger" @click="closeProject()">Close</button>
+          <h3>Export</h3>
+          <div class="autolabel">
+            <label class="row">
+              <span>Sampling</span>
+              <input type="range" min="0.1" max="1" step="0.05"
+                     x-model.number="keepPct" @change="refreshDedup()"
+                     :disabled="busy.active">
+              <code x-text="Math.round(keepPct * 100) + '%'"></code>
+            </label>
+            <p class="hint" x-text="dedupMsg"></p>
+            <div class="actions">
+              <button class="btn" @click="exportCoco()" :disabled="busy.active">Export COCO</button>
+              <button class="btn danger" @click="closeProject()">Close</button>
+            </div>
           </div>
         </aside>
       </section>

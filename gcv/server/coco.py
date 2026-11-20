@@ -4,7 +4,13 @@ import zipfile
 from pathlib import Path
 
 
-def build_coco_zip(project_id: str, meta: dict, annotations: dict, frames_dir: Path) -> bytes:
+def build_coco_zip(
+    project_id: str,
+    meta: dict,
+    annotations: dict,
+    frames_dir: Path,
+    keep_only: set[int] | None = None,
+) -> bytes:
     """
     Minimal COCO-format zip:
       images/      — every frame referenced by any box
@@ -31,6 +37,8 @@ def build_coco_zip(project_id: str, meta: dict, annotations: dict, frames_dir: P
         if not boxes:
             continue
         frame_n = int(frame_key)
+        if keep_only is not None and frame_n not in keep_only:
+            continue
         src = frames_dir / f"{frame_n:05d}.jpg"
         if not src.exists():
             continue

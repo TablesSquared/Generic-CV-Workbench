@@ -40,6 +40,11 @@ function gcv() {
     // --- toasts
     toasts: [],
 
+    // --- dedup sampling on export
+    keepPct: 1.0,
+    dedupMsg: "",
+    dedupTimer: null,
+
     // --- interaction state
     dragging: null,       // {mode: 'draw'|'move'|'resize', boxId?, handle?, startX, startY, origBox?}
     saveTimer: null,
@@ -180,6 +185,42 @@ function gcv() {
       return `${m}m ${r}s`;
     },
 
+    drawTimeline(project, classes, frames) {
+      // x-effect reads project/classes/frames so this redraws on any change
+      if (!project) return;
+      const c = document.getElementById("timeline");
+      if (!c) return;
+      const w = c.clientWidth;
+      const h = c.clientHeight;
+      c.width = w; c.height = h;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, w, h);
+      const total = project.total_frames || 1;
+      const rows = Math.max(1, classes.length);
+      const rowH = Math.max(3, Math.floor((h - 2) / rows));
+      // row backgrounds
+      for (let i = 0; i < rows; i++) {
+        ctx.fillStyle = "rgba(255,255,255,0.03)";
+        ctx.fillRect(0, i * rowH + 1, w, rowH - 1);
+      }
+      // ticks per frame per class
+      for (const [key, boxes] of Object.entries(frames || {})) {
+        const f = parseInt(key, 10);
+        const x = (f / total) * w;
+        for (const b of boxes) {
+          const rowIdx = classes.findIndex(cl => cl.id === b.class_id);
+          if (rowIdx < 0) continue;
+          ctx.fillStyle = classes[rowIdx].colour;
+          ctx.fillRect(x, rowIdx * rowH + 2, Math.max(1, w / total), rowH - 2);
+        }
+      }
+      // playhead
+      const px = ((this.frame || 0) / total) * w;
+      ctx.strokeStyle = "rgba(255,255,255,0.8)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+    },
+
     // --------- projects list
     async refreshProjects() {
       this.projects = await (await fetch("/api/projects")).json();
@@ -277,11 +318,25 @@ function gcv() {
       }
     },
 
+    async refreshDedup() {
+      if (!this.project) return;
+      clearTimeout(this.dedupTimer);
+      this.dedupTimer = setTimeout(async () => {
+        if (this.keepPct >= 1) { this.dedupMsg = "All labelled frames exported"; return; }
+        this.dedupMsg = "computing…";
+        try {
+          const r = await fetch(`/api/projects/${this.project.id}/dedup_preview?keep_pct=${this.keepPct}`);
+          const j = await r.json();
+          this.dedupMsg = `Keep ${j.kept} / ${j.total} frames (drop ${j.dropped} near-duplicates)`;
+        } catch (e) { this.dedupMsg = "preview failed: " + e.message; }
+      }, 250);
+    },
+
     async exportCoco() {
       if (!this.project) return;
       this.startBusy("Building COCO export…", -1);
       try {
-        const r = await fetch(`/api/projects/${this.project.id}/export`);
+        const r = await fetch(`/api/projects/${this.project.id}/export?keep_pct=${this.keepPct}`);
         if (!r.ok) throw new Error(await r.text());
         const blob = await r.blob();
         const url = URL.createObjectURL(blob);
@@ -322,6 +377,7 @@ function gcv() {
       if (!v || !this.project) return;
       v.currentTime = this.frame / this.project.fps + 1e-4;
       this.redraw();
+      this.drawTimeline(this.project, this.classes, this.frames);
     },
     onTime() {
       if (!this.playing) return;
