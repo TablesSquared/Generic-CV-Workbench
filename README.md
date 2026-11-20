@@ -5,17 +5,16 @@ Standalone CV workbench and model factory. Spec: `SecondBallSaac/SideStuff/Gener
 ## Install
 
 ```bash
-uv venv
-.venv\Scripts\activate         # Windows
-uv pip install -e .
+pip install -e .
 ```
 
-Requires `ffmpeg` on PATH.
+Requires `ffmpeg` on PATH. Pure-Python stack (Flask + Waitress), no compiled extensions — avoids Windows Smart App Control / WDAC issues.
 
 ## Run
 
 ```bash
-gcv serve                       # http://127.0.0.1:8000
+gcv serve                       # http://127.0.0.1:8000 (production via waitress)
+gcv serve --debug               # with Flask reloader
 ```
 
 Then open the URL in a browser, drop a video in the Label tab, draw boxes, export COCO.

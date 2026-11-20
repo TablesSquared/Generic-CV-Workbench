@@ -1,7 +1,7 @@
+import os
 from pathlib import Path
 
 import typer
-import uvicorn
 
 app = typer.Typer(help="Generic-CV-Thing V2 CLI")
 
@@ -10,14 +10,19 @@ app = typer.Typer(help="Generic-CV-Thing V2 CLI")
 def serve(
     host: str = "127.0.0.1",
     port: int = 8000,
-    reload: bool = False,
+    debug: bool = False,
     data_dir: Path = Path.cwd() / "projects",
 ):
     """Start the web server."""
     data_dir.mkdir(parents=True, exist_ok=True)
-    import os
     os.environ["GCV_DATA_DIR"] = str(data_dir.resolve())
-    uvicorn.run("gcv.server.app:app", host=host, port=port, reload=reload)
+    from .server.app import app as flask_app
+    if debug:
+        flask_app.run(host=host, port=port, debug=True, use_reloader=True)
+    else:
+        from waitress import serve as waitress_serve
+        print(f"gcv serving on http://{host}:{port}")
+        waitress_serve(flask_app, host=host, port=port, threads=8)
 
 
 if __name__ == "__main__":
