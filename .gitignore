@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+*.log
+dist/
+build/
+*.egg-info/
+
+# Project data (uploaded videos, extracted frames, annotations)
+projects/
+runs/
+models/

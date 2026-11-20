@@ -1,0 +1,88 @@
+:root {
+  --bg: #15171a;
+  --panel: #1e2126;
+  --panel2: #262a30;
+  --border: #30353d;
+  --fg: #e6e8eb;
+  --muted: #8b939d;
+  --accent: #4a9eff;
+  --danger: #ff5c5c;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
+  font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
+button, input { font: inherit; color: inherit; }
+
+header {
+  display: flex; align-items: center; gap: 16px;
+  padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.brand { font-weight: 700; letter-spacing: 0.5px; }
+nav button {
+  background: transparent; border: 1px solid transparent; color: var(--fg);
+  padding: 6px 12px; border-radius: 6px; cursor: pointer;
+}
+nav button.active { background: var(--panel2); border-color: var(--border); }
+nav button:disabled { color: var(--muted); cursor: not-allowed; }
+.spacer { flex: 1; }
+.status { color: var(--muted); font-size: 12px; }
+
+main { padding: 16px; }
+
+/* dropzone */
+.dropzone {
+  max-width: 560px; margin: 80px auto; padding: 48px; text-align: center;
+  border: 2px dashed var(--border); border-radius: 12px; background: var(--panel);
+}
+.dropzone h2 { margin: 0 0 8px; }
+.dropzone p { color: var(--muted); margin: 4px 0; }
+.btn {
+  display: inline-block; padding: 8px 14px; border-radius: 6px;
+  background: var(--accent); color: white; border: none; cursor: pointer;
+  text-decoration: none;
+}
+.btn.danger { background: var(--danger); }
+.hint { font-size: 12px; margin-top: 12px; color: var(--muted); }
+
+/* editor */
+.editor { display: grid; grid-template-columns: 1fr 280px; gap: 16px; }
+.stage { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.videowrap { position: relative; background: black; border-radius: 4px; overflow: hidden; }
+#vid { display: block; width: 100%; height: auto; }
+#overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+           cursor: crosshair; pointer-events: auto; }
+.transport { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.transport button { padding: 6px 10px; background: var(--panel2); border: 1px solid var(--border);
+                    border-radius: 6px; cursor: pointer; }
+.scrub { flex: 1; }
+.fcount { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 12px; }
+
+/* panel */
+.panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
+         display: flex; flex-direction: column; gap: 8px; }
+.panel h3 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase;
+            letter-spacing: 1px; color: var(--muted); }
+ul.classes, ul.boxes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.classes li, .boxes li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.classes li.active, .boxes li.active { background: var(--panel2); }
+.swatch { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+.classes li .x, .boxes li .x { margin-left: auto; background: transparent; border: none; color: var(--muted); cursor: pointer; }
+.addclass { display: flex; gap: 4px; }
+.addclass input { flex: 1; padding: 4px 6px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; }
+.addclass button { padding: 4px 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.meta { display: grid; grid-template-columns: 70px 1fr; row-gap: 2px; font-size: 12px; }
+.meta span { color: var(--muted); }
+.meta code { font-size: 11px; }
+.actions { display: flex; gap: 6px; margin-top: 8px; }
+
+/* datasets */
+.datasets { max-width: 900px; margin: 0 auto; }
+.dsheader { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+th, td { padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+th { background: var(--panel2); color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; }
+tr:last-child td { border-bottom: none; }
+td.empty { text-align: center; color: var(--muted); padding: 32px; }
+td button, td a { background: var(--panel2); border: 1px solid var(--border); border-radius: 4px;
+                  padding: 4px 8px; margin-right: 4px; color: var(--fg); text-decoration: none; cursor: pointer; }
+td button.danger { background: var(--danger); border-color: var(--danger); color: white; }
