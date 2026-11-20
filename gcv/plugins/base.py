@@ -28,6 +28,7 @@ class Labeller:
         queries: list[str],
         threshold: float,
         progress: Callable[[int, int], None] | None = None,
+        on_frame: Callable[[int, list[Detection]], None] | None = None,
     ) -> dict[int, list[Detection]]:
         raise NotImplementedError
 

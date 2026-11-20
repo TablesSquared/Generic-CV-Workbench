@@ -98,7 +98,14 @@ function gcv() {
           const err = await r.json().catch(() => ({error: r.statusText}));
           throw new Error(err.error || r.statusText);
         }
-        const {job_id, total} = await r.json();
+        const {job_id, total, mode} = await r.json();
+        if (mode === "replace") {
+          // Clear existing model boxes immediately so the canvas reflects the run
+          for (const k of Object.keys(this.frames)) {
+            this.frames[k] = (this.frames[k] || []).filter(b => b.source !== "model");
+          }
+          this.redraw();
+        }
         await this.pollJob(job_id, total);
       } catch (e) {
         this.inferMsg = "failed: " + e.message;
@@ -110,10 +117,11 @@ function gcv() {
     },
 
     async pollJob(jobId, total) {
+      let cursor = 0;
       const tick = async () => {
         let j;
         try {
-          const r = await fetch(`/api/jobs/${jobId}`);
+          const r = await fetch(`/api/jobs/${jobId}?since=${cursor}`);
           if (!r.ok) throw new Error("job disappeared");
           j = await r.json();
         } catch (e) {
@@ -125,6 +133,17 @@ function gcv() {
           return;
         }
 
+        // Apply streamed frame results in place for real-time rendering
+        if (j.new_frames && j.new_frames.length) {
+          for (const u of j.new_frames) {
+            const key = String(u.frame_i);
+            const kept = (this.frames[key] || []).filter(b => b.source !== "model");
+            this.frames[key] = kept.concat(u.boxes);
+          }
+          this.redraw();
+          cursor = j.cursor;
+        }
+
         const pct = j.total > 0 ? (j.done / j.total) * 100 : -1;
         const etaStr = j.eta_s ? ` · ETA ${this.fmtDuration(j.eta_s)}` : "";
         const label = `${j.model} — ${j.done} / ${j.total} frames${etaStr}`;
@@ -132,13 +151,14 @@ function gcv() {
         this.inferMsg = label;
 
         if (j.status === "running" || j.status === "pending") {
-          setTimeout(tick, 500);
+          setTimeout(tick, 400);
           return;
         }
 
         if (j.status === "done") {
           this.inferMsg = `added ${j.added} boxes · ${j.frames_touched} frames · ${this.fmtDuration(j.elapsed_s)}`;
           this.toast(`Added ${j.added} boxes in ${this.fmtDuration(j.elapsed_s)}`, "success");
+          // Re-sync from disk in case autosave races mid-run
           const fresh = await (await fetch(`/api/projects/${this.project.id}`)).json();
           this.frames = fresh.annotations.frames || {};
           this.redraw();

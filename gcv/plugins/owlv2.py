@@ -9,7 +9,7 @@ from .registry import register
 
 
 OWL_MODEL = "google/owlv2-large-patch14-ensemble"
-BATCH_SIZE = 4
+BATCH_SIZE = 8  # [cheesecake] bumped from 4 — 4070 handles 8 easily on owlv2-large
 
 
 class OwlV2(Labeller):
@@ -28,6 +28,7 @@ class OwlV2(Labeller):
         queries: list[str],
         threshold: float,
         progress: Callable[[int, int], None] | None = None,
+        on_frame=None,
     ) -> dict[int, list[Detection]]:
         import torch
         from transformers import Owlv2ForObjectDetection, Owlv2Processor
@@ -83,6 +84,8 @@ class OwlV2(Labeller):
                             confidence=float(score),
                         ))
                     out[frame_i] = dets
+                    if on_frame:
+                        on_frame(frame_i, dets)
                 done += len(batch)
                 if progress:
                     progress(done, len(frames))

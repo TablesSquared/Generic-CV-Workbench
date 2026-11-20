@@ -1,7 +1,7 @@
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 
 @dataclass
@@ -16,9 +16,13 @@ class Job:
     error: str = ""
     started_at: float = 0.0
     finished_at: float = 0.0
+    # frame_updates: list of {"frame_i": int, "boxes": [box, ...]}
+    # append-only so clients can tail with a cursor for real-time rendering
+    frame_updates: list = field(default_factory=list)
 
-    def to_dict(self) -> dict:
+    def summary(self) -> dict:
         d = asdict(self)
+        d.pop("frame_updates", None)
         end = self.finished_at or time.time()
         d["elapsed_s"] = round(end - self.started_at, 2) if self.started_at else 0
         if self.done > 0 and self.status == "running":
@@ -26,6 +30,7 @@ class Job:
             d["eta_s"] = round(per * (self.total - self.done), 1)
         else:
             d["eta_s"] = None
+        d["updates_total"] = len(self.frame_updates)
         return d
 
 

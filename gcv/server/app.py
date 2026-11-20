@@ -173,40 +173,51 @@ def api_infer(pid: str):
     frame_pairs = [(int(f.stem), f) for f in frames]
     job = job_registry.create(model=model, total=len(frame_pairs))
 
+    all_new = {}  # frame_i -> list of box dicts, accumulated for end-of-run persist
+
     def _run():
         try:
             def progress_cb(done, total):
                 job_registry.update(job.id, done=done, total=total)
-            results = labeller.run(frame_pairs, queries, threshold=threshold, progress=progress_cb)
 
-            out_frames = ann.get("frames", {})
-            if mode == "replace":
-                out_frames = {}
-            added = 0
-            for frame_i, dets in results.items():
-                key = str(frame_i)
-                existing = out_frames.get(key, [])
-                if mode == "merge":
-                    existing = [b for b in existing if b.get("source") != "model"]
-                new_boxes = []
+            def on_frame_cb(frame_i, dets):
+                boxes = []
                 for d in dets:
                     if not (0 <= d.class_idx < len(class_ids)):
                         continue
-                    new_boxes.append({
-                        "id": f"m_{frame_i}_{len(new_boxes)}",
+                    boxes.append({
+                        "id": f"m_{frame_i}_{len(boxes)}",
                         "class_id": class_ids[d.class_idx],
                         "x": round(d.x, 2), "y": round(d.y, 2),
                         "w": round(d.w, 2), "h": round(d.h, 2),
                         "source": "model",
                         "confidence": round(d.confidence, 4),
                     })
-                added += len(new_boxes)
+                all_new[frame_i] = boxes
+                # list.append is thread-safe in CPython; no lock needed for append.
+                job.frame_updates.append({"frame_i": frame_i, "boxes": boxes})
+
+            labeller.run(
+                frame_pairs, queries, threshold=threshold,
+                progress=progress_cb, on_frame=on_frame_cb,
+            )
+
+            out_frames = ann.get("frames", {})
+            if mode == "replace":
+                out_frames = {}
+            added = 0
+            for frame_i, new_boxes in all_new.items():
+                key = str(frame_i)
+                existing = out_frames.get(key, [])
+                if mode == "merge":
+                    existing = [b for b in existing if b.get("source") != "model"]
                 out_frames[key] = existing + new_boxes
+                added += len(new_boxes)
             ann["frames"] = out_frames
             write_json_atomic(proj.annotations_path, ann)
             job_registry.update(
                 job.id, status="done", added=added,
-                frames_touched=len(results), finished_at=time.time(),
+                frames_touched=len(all_new), finished_at=time.time(),
             )
         except Exception as e:
             job_registry.update(
@@ -214,7 +225,7 @@ def api_infer(pid: str):
             )
 
     threading.Thread(target=_run, daemon=True).start()
-    return jsonify({"job_id": job.id, "total": job.total})
+    return jsonify({"job_id": job.id, "total": job.total, "mode": mode})
 
 
 @app.get("/api/jobs/<jid>")
@@ -222,7 +233,14 @@ def api_job(jid: str):
     job = job_registry.get(jid)
     if job is None:
         abort(404)
-    return jsonify(job.to_dict())
+    since = int(request.args.get("since", 0))
+    data = job.summary()
+    # snapshot the current length first, then slice — append-only guarantees
+    # no index shifts between these two reads.
+    total_updates = len(job.frame_updates)
+    data["new_frames"] = job.frame_updates[since:total_updates]
+    data["cursor"] = total_updates
+    return jsonify(data)
 
 
 @app.get("/api/projects/<pid>/export")
