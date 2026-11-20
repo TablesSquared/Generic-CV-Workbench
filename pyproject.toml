@@ -16,6 +16,14 @@ inference = [
     "transformers>=4.40",
     "accelerate>=0.30",
     "ultralytics>=8.0",
+    # LocateAnything-3B trust_remote_code deps
+    "peft>=0.10",
+    "opencv-python-headless>=4.8",
+    "lmdb>=1.4",
+    "requests>=2.31",
+    # decord has flaky Windows wheels; eva-decord is a maintained fork
+    "eva-decord>=0.6.1; sys_platform == 'win32'",
+    "decord>=0.6; sys_platform != 'win32'",
 ]
 
 [project.scripts]
