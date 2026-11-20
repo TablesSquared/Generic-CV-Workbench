@@ -51,7 +51,7 @@ class LocateAnything(Labeller):
         processor = AutoProcessor.from_pretrained(MODEL_ID, trust_remote_code=True)
         model = (
             AutoModel
-            .from_pretrained(MODEL_ID, torch_dtype=dtype, trust_remote_code=True)
+            .from_pretrained(MODEL_ID, dtype=dtype, trust_remote_code=True)
             .to(device)
             .eval()
         )
