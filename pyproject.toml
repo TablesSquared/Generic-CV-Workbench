@@ -13,7 +13,7 @@ dependencies = [
 [project.optional-dependencies]
 inference = [
     "torch>=2.0",
-    "transformers>=4.40",
+    "transformers>=4.46,<5",  # v5 breaks LocateAnything-3B's trust_remote_code (NVIDIA code pinned to v4 API)
     "accelerate>=0.30",
     "ultralytics>=8.0",
     # LocateAnything-3B trust_remote_code deps
