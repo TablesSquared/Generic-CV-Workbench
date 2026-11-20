@@ -37,7 +37,7 @@ class OwlV2(Labeller):
         processor = Owlv2Processor.from_pretrained(OWL_MODEL)
         model = (
             Owlv2ForObjectDetection
-            .from_pretrained(OWL_MODEL, torch_dtype=dtype)
+            .from_pretrained(OWL_MODEL, dtype=dtype)
             .to(device)
             .eval()
         )
