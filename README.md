@@ -41,23 +41,25 @@ Then `pip install -e .` inside it.
 ## Run
 
 ```bash
-gcv serve
+python -m gcv serve
 ```
 
 Default: `http://127.0.0.1:8000`, served by waitress on 8 threads.
 
+> **Windows note.** The `gcv` entry-point script (`gcv.exe` in `Scripts/`) is blocked by Smart App Control on some systems because pip's generated .exe wrappers aren't signed. Use `python -m gcv` instead; it works identically. If SAC is off on your machine, `gcv serve` also works.
+
 Options:
 
 ```bash
-gcv serve --port 9000
+python -m gcv serve --port 9000
 ```
 
 ```bash
-gcv serve --host 0.0.0.0
+python -m gcv serve --host 0.0.0.0
 ```
 
 ```bash
-gcv serve --debug
+python -m gcv serve --debug
 ```
 
 `--debug` uses Flask's dev server with auto-reload instead of waitress.
@@ -65,7 +67,7 @@ gcv serve --debug
 Data lives in a `projects/` folder under the current working directory by default. Override with `--data-dir <path>`:
 
 ```bash
-gcv serve --data-dir D:/gcv-data
+python -m gcv serve --data-dir D:/gcv-data
 ```
 
 ## Workflow
@@ -114,4 +116,5 @@ Full spec in the SecondBallSaac vault at `SideStuff/GenericCVRevamp/`.
 | `ffmpeg/ffprobe not found on PATH` | Install ffmpeg and ensure both are on PATH |
 | Upload fails with `video too long` | Re-encode or trim to ≤ 60 seconds |
 | Server runs but UI stuck on blank screen | Hard-refresh (`Ctrl+Shift+R`) to bust the JS cache |
+| `gcv.exe` blocked by Application Control / `ResourceUnavailable` | Use `python -m gcv serve` instead — avoids the generated .exe wrapper |
 | Smart App Control blocks something after a dep upgrade | This stack avoids compiled Python extensions; if it reappears, you upgraded into one — pin it back |
