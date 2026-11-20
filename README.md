@@ -2,23 +2,116 @@
 
 Standalone CV workbench and model factory. Spec: `SecondBallSaac/SideStuff/GenericCVRevamp/`.
 
+## Prerequisites
+
+- Python 3.11 or newer
+- `ffmpeg` and `ffprobe` on `PATH` (test with `ffmpeg -version`)
+- A browser (any modern one)
+
+Pure-Python stack — Flask + Waitress + Pillow + imagehash + Typer. No compiled extensions, so Windows Smart App Control / WDAC does not block it.
+
 ## Install
+
+Clone and install from source:
+
+```bash
+git clone https://github.com/TablesSquared/Generic-CV-V2.git
+```
+
+```bash
+cd Generic-CV-V2
+```
 
 ```bash
 pip install -e .
 ```
 
-Requires `ffmpeg` on PATH. Pure-Python stack (Flask + Waitress), no compiled extensions — avoids Windows Smart App Control / WDAC issues.
+Optional — use a virtualenv:
+
+```bash
+python -m venv .venv
+```
+
+```bash
+.venv\Scripts\activate
+```
+
+Then `pip install -e .` inside it.
 
 ## Run
 
 ```bash
-gcv serve                       # http://127.0.0.1:8000 (production via waitress)
-gcv serve --debug               # with Flask reloader
+gcv serve
 ```
 
-Then open the URL in a browser, drop a video in the Label tab, draw boxes, export COCO.
+Default: `http://127.0.0.1:8000`, served by waitress on 8 threads.
+
+Options:
+
+```bash
+gcv serve --port 9000
+```
+
+```bash
+gcv serve --host 0.0.0.0
+```
+
+```bash
+gcv serve --debug
+```
+
+`--debug` uses Flask's dev server with auto-reload instead of waitress.
+
+Data lives in a `projects/` folder under the current working directory by default. Override with `--data-dir <path>`:
+
+```bash
+gcv serve --data-dir D:/gcv-data
+```
+
+## Workflow
+
+1. Open `http://127.0.0.1:8000` in a browser.
+2. **Label tab** — drop a video (≤ 60 s MP4/MOV/MKV) into the drop zone, or click **Choose file**. The server transcodes it to H.264 and extracts frames at 10 fps.
+3. Add a class in the right panel (type a name, press Enter).
+4. Click and drag on the video to draw a box. Drag corners to resize, drag inside to move.
+5. Save is automatic (debounced 300 ms). The header shows `saving…` → `saved`.
+6. Step through frames and keep annotating.
+7. Click **Export COCO** on the right panel to download a zip containing `annotations.json` + referenced frames as JPEGs.
+
+### Keyboard shortcuts
+
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `←` `→` | Step one frame |
+| `Shift + ← →` | Step ten frames |
+| `1`–`9` | Pick that class |
+| `Backspace` / `Delete` | Delete the selected box |
+
+### Datasets tab
+
+Lists every project. **Open** reloads a project back into the Label tab. **Export** downloads its COCO zip. **Delete** removes the project folder (irreversible).
 
 ## Status
 
-M0–M2 slice only: upload + manual bbox edit + COCO export. VLM pre-labelling (M3), dedup slider (M4), Train tab (M5), Convert tab (M6) are not yet wired up.
+M0–M2 slice only: upload + manual bbox edit + COCO export. Not yet wired up:
+
+- M3 — VLM pre-labelling (OWLv2 + LocateAnything-3B plugins)
+- M4 — pHash dedup slider on export
+- M5 — Train tab (Ultralytics YOLO, live loss/mAP)
+- M6 — Convert tab (ONNX + Hailo HEF + IMX500 `.rpk`)
+
+Full spec in the SecondBallSaac vault at `SideStuff/GenericCVRevamp/`.
+
+## Stop the server
+
+`Ctrl+C` in the terminal that `gcv serve` runs in. If running headless, find the `python.exe` process on port 8000 and kill it.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `ffmpeg/ffprobe not found on PATH` | Install ffmpeg and ensure both are on PATH |
+| Upload fails with `video too long` | Re-encode or trim to ≤ 60 seconds |
+| Server runs but UI stuck on blank screen | Hard-refresh (`Ctrl+Shift+R`) to bust the JS cache |
+| Smart App Control blocks something after a dep upgrade | This stack avoids compiled Python extensions; if it reappears, you upgraded into one — pin it back |
