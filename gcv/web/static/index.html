@@ -9,6 +9,18 @@
 <script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
 </head>
 <body x-data="gcv()" x-init="init()">
+  <div class="busybar" x-show="busy.active" x-transition.opacity>
+    <div class="busybar-row">
+      <span class="busybar-label" x-text="busy.label"></span>
+      <span class="busybar-pct" x-show="busy.percent >= 0" x-text="Math.round(busy.percent) + '%'"></span>
+    </div>
+    <div class="busybar-track">
+      <div class="busybar-fill"
+           :class="{indeterminate: busy.percent < 0}"
+           :style="busy.percent >= 0 ? `width: ${busy.percent}%` : ''"></div>
+    </div>
+  </div>
+
   <header>
     <div class="brand">gcv</div>
     <nav>
@@ -132,7 +144,7 @@
             <div><span>size</span><code x-text="`${project.width}×${project.height}`"></code></div>
           </div>
           <div class="actions">
-            <a class="btn" :href="`/api/projects/${project.id}/export`">Export COCO</a>
+            <button class="btn" @click="exportCoco()" :disabled="busy.active">Export COCO</button>
             <button class="btn danger" @click="closeProject()">Close</button>
           </div>
         </aside>

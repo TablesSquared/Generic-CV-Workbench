@@ -31,6 +31,9 @@ function gcv() {
     inferring: false,
     inferMsg: "",
 
+    // --- progress bar
+    busy: {active: false, label: "", percent: -1},
+
     // --- interaction state
     dragging: null,       // {mode: 'draw'|'move'|'resize', boxId?, handle?, startX, startY, origBox?}
     saveTimer: null,
@@ -40,6 +43,17 @@ function gcv() {
       await this.loadPlugins();
       document.addEventListener("keydown", e => this.onKey(e));
       window.addEventListener("resize", () => this.redraw());
+    },
+
+    startBusy(label, percent = -1) {
+      this.busy = {active: true, label, percent};
+    },
+    setBusy(percent, label) {
+      if (label !== undefined) this.busy.label = label;
+      if (percent !== undefined) this.busy.percent = percent;
+    },
+    stopBusy() {
+      this.busy = {active: false, label: "", percent: -1};
     },
 
     async loadPlugins() {
@@ -55,6 +69,7 @@ function gcv() {
       this.inferring = true;
       this.inferMsg = "loading model and running — this can take a while";
       this.status = "inferring…";
+      this.startBusy(`Running ${this.inferModel} on ${this.project.total_frames} frames… this takes a while`, -1);
       try {
         const r = await fetch(`/api/projects/${this.project.id}/infer`, {
           method: "POST",
@@ -81,6 +96,7 @@ function gcv() {
       } finally {
         this.inferring = false;
         this.status = "ready";
+        this.stopBusy();
       }
     },
 
@@ -140,17 +156,63 @@ function gcv() {
       if (f) await this.upload(f);
     },
     async upload(file) {
-      this.uploadMsg = "uploading " + file.name + "…";
+      this.uploadMsg = "";
+      this.startBusy(`Uploading ${file.name}…`, 0);
       const fd = new FormData();
       fd.append("video", file);
-      const r = await fetch("/api/projects?fps=10", {method: "POST", body: fd});
-      if (!r.ok) {
-        this.uploadMsg = "failed: " + (await r.text());
-        return;
+      try {
+        const meta = await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.upload.onprogress = e => {
+            if (e.lengthComputable) this.setBusy((e.loaded / e.total) * 100);
+          };
+          xhr.upload.onload = () => {
+            this.setBusy(-1, "Transcoding & extracting frames (this is ffmpeg)…");
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              try { resolve(JSON.parse(xhr.responseText)); }
+              catch { reject(new Error("bad JSON from server")); }
+            } else {
+              let msg = xhr.responseText || xhr.statusText;
+              try { msg = JSON.parse(xhr.responseText).error || msg; } catch {}
+              reject(new Error(msg));
+            }
+          };
+          xhr.onerror = () => reject(new Error("network error"));
+          xhr.open("POST", "/api/projects?fps=10");
+          xhr.send(fd);
+        });
+        await this.loadProject(meta.id);
+      } catch (e) {
+        this.uploadMsg = "failed: " + e.message;
+      } finally {
+        this.stopBusy();
       }
-      const meta = await r.json();
-      this.uploadMsg = "";
-      await this.loadProject(meta.id);
+    },
+
+    async exportCoco() {
+      if (!this.project) return;
+      this.startBusy("Building COCO export…", -1);
+      try {
+        const r = await fetch(`/api/projects/${this.project.id}/export`);
+        if (!r.ok) throw new Error(await r.text());
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${this.project.id}_coco.zip`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        this.status = "exported";
+        setTimeout(() => this.status = "ready", 1200);
+      } catch (e) {
+        this.status = "export failed: " + e.message;
+      } finally {
+        this.stopBusy();
+      }
     },
 
     // --------- playback
