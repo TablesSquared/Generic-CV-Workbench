@@ -13,6 +13,30 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg);
   font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
 button, input { font: inherit; color: inherit; }
 
+/* progress bar */
+.busybar {
+  position: sticky; top: 0; left: 0; right: 0; z-index: 10;
+  background: var(--panel); border-bottom: 1px solid var(--border);
+  padding: 8px 16px;
+}
+.busybar-row { display: flex; justify-content: space-between; align-items: center;
+               font-size: 12px; margin-bottom: 4px; color: var(--muted); }
+.busybar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.busybar-pct { font-variant-numeric: tabular-nums; color: var(--fg); }
+.busybar-track { position: relative; height: 4px; background: var(--panel2);
+                 border-radius: 2px; overflow: hidden; }
+.busybar-fill { position: absolute; top: 0; bottom: 0; left: 0;
+                background: var(--accent); border-radius: 2px;
+                transition: width 0.2s ease; }
+.busybar-fill.indeterminate {
+  width: 30%;
+  animation: busybar-indet 1.4s infinite cubic-bezier(.4,0,.2,1);
+}
+@keyframes busybar-indet {
+  0%   { left: -30%; }
+  100% { left: 100%; }
+}
+
 header {
   display: flex; align-items: center; gap: 16px;
   padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
