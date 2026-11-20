@@ -59,20 +59,74 @@ nav button:disabled { color: var(--muted); cursor: not-allowed; }
 
 main { padding: 16px; }
 
-/* dropzone */
-.dropzone {
-  max-width: 560px; margin: 80px auto; padding: 48px; text-align: center;
-  border: 2px dashed var(--border); border-radius: 12px; background: var(--panel);
-}
-.dropzone h2 { margin: 0 0 8px; }
-.dropzone p { color: var(--muted); margin: 4px 0; }
+/* buttons (shared) */
 .btn {
   display: inline-block; padding: 8px 14px; border-radius: 6px;
   background: var(--accent); color: white; border: none; cursor: pointer;
-  text-decoration: none;
+  text-decoration: none; transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
 }
+.btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 10px rgba(74, 158, 255, 0.25); }
+.btn:active:not(:disabled) { transform: translateY(0); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn.danger { background: var(--danger); }
+.btn.danger:hover:not(:disabled) { box-shadow: 0 4px 10px rgba(255, 92, 92, 0.3); }
 .hint { font-size: 12px; margin-top: 12px; color: var(--muted); }
+
+/* chooser (new project + continue existing) */
+.chooser { display: grid; grid-template-columns: 1fr 1fr; gap: 20px;
+           max-width: 1000px; margin: 40px auto; padding: 0 16px; }
+.chooser-new {
+  padding: 48px 32px; text-align: center; border-radius: 12px;
+  background: var(--panel); border: 2px dashed var(--border);
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+}
+.chooser-new.drag-over {
+  border-color: var(--accent);
+  background: rgba(74, 158, 255, 0.08);
+  transform: scale(1.01);
+}
+.chooser-new h2 { margin: 12px 0 8px; }
+.chooser-new p { color: var(--muted); margin: 4px 0 20px; }
+.chooser-icon {
+  font-size: 48px; color: var(--muted); line-height: 1;
+  width: 64px; height: 64px; margin: 0 auto 8px; border-radius: 50%;
+  background: var(--panel2); display: flex; align-items: center; justify-content: center;
+  transition: color 0.2s ease, transform 0.2s ease;
+}
+.chooser-new:hover .chooser-icon { color: var(--accent); transform: scale(1.08); }
+.chooser-existing { padding: 16px 0; }
+.chooser-existing h3 { margin: 0 0 12px; color: var(--muted); font-size: 12px;
+                        text-transform: uppercase; letter-spacing: 1px; }
+.proj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+             gap: 10px; max-height: 420px; overflow-y: auto; padding: 2px; }
+.proj-card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px; cursor: pointer; display: flex; flex-direction: column; gap: 6px;
+  text-align: left; color: var(--fg); overflow: hidden;
+  animation: card-in 0.3s ease backwards;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.proj-card:hover { transform: translateY(-2px); border-color: var(--accent);
+                   box-shadow: 0 6px 14px rgba(0,0,0,0.3); }
+.proj-thumb { width: 100%; aspect-ratio: 16/9; background: var(--panel2);
+              border-radius: 4px; overflow: hidden; }
+.proj-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.proj-info { display: flex; flex-direction: column; gap: 2px; }
+.proj-info strong { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.proj-info span { font-size: 11px; color: var(--muted); }
+
+/* fade-in animation for chooser */
+.fade-in { transition: opacity 0.3s ease, transform 0.3s ease; }
+.fade-in-start { opacity: 0; transform: translateY(6px); }
+.fade-in-end   { opacity: 1; transform: translateY(0); }
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 760px) {
+  .chooser { grid-template-columns: 1fr; }
+}
 
 /* editor */
 .editor { display: grid; grid-template-columns: 1fr 280px; gap: 16px; }
@@ -109,6 +163,11 @@ ul.classes, ul.boxes { list-style: none; margin: 0; padding: 0; display: flex; f
 .autolabel .row code { color: var(--muted); font-size: 11px; min-width: 2em; text-align: right; }
 .autolabel .btn { width: 100%; }
 .autolabel .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.run-btn.pulsing { animation: pulse 2.6s ease-in-out infinite; }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(74, 158, 255, 0.35); }
+  50%      { box-shadow: 0 0 0 6px rgba(74, 158, 255, 0); }
+}
 .autolabel .hint { font-size: 11px; color: var(--muted); margin: 0; }
 
 .meta { display: grid; grid-template-columns: 70px 1fr; row-gap: 2px; font-size: 12px; }
@@ -127,3 +186,37 @@ td.empty { text-align: center; color: var(--muted); padding: 32px; }
 td button, td a { background: var(--panel2); border: 1px solid var(--border); border-radius: 4px;
                   padding: 4px 8px; margin-right: 4px; color: var(--fg); text-decoration: none; cursor: pointer; }
 td button.danger { background: var(--danger); border-color: var(--danger); color: white; }
+
+/* toasts */
+.toasts {
+  position: fixed; bottom: 16px; right: 16px; z-index: 1000;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.toast {
+  background: var(--panel); border: 1px solid var(--border);
+  border-left: 3px solid var(--accent); color: var(--fg);
+  padding: 10px 14px; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,0.4);
+  min-width: 220px; max-width: 360px;
+  display: flex; align-items: center; gap: 10px; font-size: 13px;
+  pointer-events: auto;
+}
+.toast.success { border-left-color: #2ecc71; }
+.toast.error   { border-left-color: var(--danger); }
+.toast-icon {
+  width: 20px; height: 20px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; flex: none;
+  background: var(--accent); color: white;
+}
+.toast.success .toast-icon { background: #2ecc71; }
+.toast.error   .toast-icon { background: var(--danger); }
+.toast-enter { transition: opacity 0.25s ease, transform 0.25s ease; }
+.toast-enter-start { opacity: 0; transform: translateX(16px); }
+.toast-enter-end   { opacity: 1; transform: translateX(0); }
+.toast-leave { transition: opacity 0.25s ease, transform 0.25s ease; }
+.toast-leave-start { opacity: 1; transform: translateX(0); }
+.toast-leave-end   { opacity: 0; transform: translateX(16px); }
+
+/* global button polish */
+button { transition: background 0.12s ease, border-color 0.12s ease, color 0.12s ease; }
+nav button { transition: background 0.15s ease, border-color 0.15s ease; }
