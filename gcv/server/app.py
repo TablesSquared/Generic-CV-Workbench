@@ -1,8 +1,6 @@
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, Response
-from fastapi.staticfiles import StaticFiles
+from flask import Flask, Response, abort, jsonify, request, send_file
 
 from .coco import build_coco_zip
 from .storage import (
@@ -17,36 +15,38 @@ from .video import transcode_and_extract
 
 WEB = Path(__file__).resolve().parent.parent / "web" / "static"
 
-app = FastAPI(title="gcv")
+app = Flask(__name__, static_folder=str(WEB), static_url_path="/static")
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024  # [cheesecake] 2 GiB upload cap
 
-app.mount("/static", StaticFiles(directory=WEB), name="static")
 
-
-@app.get("/", response_class=HTMLResponse)
+@app.get("/")
 def index():
     return (WEB / "index.html").read_text(encoding="utf-8")
 
 
 @app.get("/api/projects")
 def api_list():
-    return list_projects()
+    return jsonify(list_projects())
 
 
 @app.post("/api/projects")
-async def api_create(video: UploadFile, fps: int = 10):
+def api_create():
+    video = request.files.get("video")
+    if video is None or not video.filename:
+        abort(400, description="missing 'video' file field")
+    fps = int(request.args.get("fps", 10))
+
     proj = new_project()
     raw = proj.root / f"raw_{video.filename}"
-    with raw.open("wb") as f:
-        while chunk := await video.read(1 << 20):
-            f.write(chunk)
+    video.save(str(raw))
     try:
         info = transcode_and_extract(raw, proj.video_path, proj.frames_dir, fps=fps)
     except ValueError as e:
         delete_project(proj.id)
-        raise HTTPException(status_code=400, detail=str(e))
+        abort(400, description=str(e))
     except Exception as e:
         delete_project(proj.id)
-        raise HTTPException(status_code=500, detail=f"ffmpeg failed: {e}")
+        abort(500, description=f"ffmpeg failed: {e}")
     raw.unlink(missing_ok=True)
 
     meta = {"name": video.filename, **info}
@@ -58,66 +58,76 @@ async def api_create(video: UploadFile, fps: int = 10):
         "classes": [],
         "frames": {},
     })
-    return {"id": proj.id, **meta}
+    return jsonify({"id": proj.id, **meta})
 
 
-@app.get("/api/projects/{pid}")
+@app.get("/api/projects/<pid>")
 def api_get(pid: str):
     proj = get_project(pid)
     if proj is None:
-        raise HTTPException(404)
-    return {
+        abort(404)
+    return jsonify({
         "id": proj.id,
         "meta": read_json(proj.meta_path, {}),
         "annotations": read_json(proj.annotations_path, {}),
-    }
+    })
 
 
-@app.delete("/api/projects/{pid}")
+@app.delete("/api/projects/<pid>")
 def api_delete(pid: str):
     if not delete_project(pid):
-        raise HTTPException(404)
-    return {"ok": True}
+        abort(404)
+    return jsonify({"ok": True})
 
 
-@app.get("/api/projects/{pid}/video")
+@app.get("/api/projects/<pid>/video")
 def api_video(pid: str):
     proj = get_project(pid)
     if proj is None or not proj.video_path.exists():
-        raise HTTPException(404)
-    return FileResponse(proj.video_path, media_type="video/mp4")
+        abort(404)
+    return send_file(proj.video_path, mimetype="video/mp4")
 
 
-@app.get("/api/projects/{pid}/frame/{n}")
+@app.get("/api/projects/<pid>/frame/<int:n>")
 def api_frame(pid: str, n: int):
     proj = get_project(pid)
     if proj is None:
-        raise HTTPException(404)
+        abort(404)
     f = proj.frames_dir / f"{n:05d}.jpg"
     if not f.exists():
-        raise HTTPException(404)
-    return FileResponse(f, media_type="image/jpeg")
+        abort(404)
+    return send_file(f, mimetype="image/jpeg")
 
 
-@app.put("/api/projects/{pid}/annotations")
-async def api_put_annotations(pid: str, data: dict):
+@app.put("/api/projects/<pid>/annotations")
+def api_put_annotations(pid: str):
     proj = get_project(pid)
     if proj is None:
-        raise HTTPException(404)
+        abort(404)
+    data = request.get_json(silent=True)
+    if data is None:
+        abort(400, description="expected JSON body")
     write_json_atomic(proj.annotations_path, data)
-    return {"ok": True}
+    return jsonify({"ok": True})
 
 
-@app.get("/api/projects/{pid}/export")
+@app.get("/api/projects/<pid>/export")
 def api_export(pid: str):
     proj = get_project(pid)
     if proj is None:
-        raise HTTPException(404)
+        abort(404)
     meta = read_json(proj.meta_path, {})
     ann = read_json(proj.annotations_path, {})
     blob = build_coco_zip(pid, meta, ann, proj.frames_dir)
     return Response(
-        content=blob,
-        media_type="application/zip",
+        blob,
+        mimetype="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{pid}_coco.zip"'},
     )
+
+
+@app.errorhandler(400)
+@app.errorhandler(404)
+@app.errorhandler(500)
+def _err(e):
+    return jsonify({"error": getattr(e, "description", str(e))}), e.code
