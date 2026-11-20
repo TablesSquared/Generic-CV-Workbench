@@ -167,8 +167,17 @@ def api_infer(pid: str):
     classes = ann.get("classes", [])
     if not classes:
         abort(400, description="add at least one class before auto-labelling")
-    queries = [c["name"] for c in classes]
-    class_ids = [c["id"] for c in classes]
+    # Expand per-class query aliases: one class → one or more detection prompts.
+    # All queries contributed by class C get mapped back to C.
+    queries: list[str] = []
+    class_ids: list[int] = []
+    for c in classes:
+        aliases = [q for q in (c.get("queries") or []) if q.strip()]
+        if not aliases:
+            aliases = [c["name"]]
+        for q in aliases:
+            queries.append(q)
+            class_ids.append(c["id"])
 
     frames = sorted(proj.frames_dir.glob("*.jpg"))
     frame_pairs = [(int(f.stem), f) for f in frames]

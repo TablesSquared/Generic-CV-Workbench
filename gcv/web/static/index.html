@@ -135,10 +135,17 @@
           <h3>Classes</h3>
           <ul class="classes">
             <template x-for="(c, i) in classes" :key="c.id">
-              <li :class="{active: c.id===currentClass}" @click="currentClass=c.id">
-                <span class="swatch" :style="`background:${c.colour}`"></span>
-                <span x-text="`${i+1}. ${c.name}`"></span>
-                <button class="x" @click.stop="removeClass(c.id)" title="Delete class">×</button>
+              <li :class="{active: c.id===currentClass}">
+                <div class="class-head" @click="currentClass=c.id">
+                  <span class="swatch" :style="`background:${c.colour}`"></span>
+                  <span x-text="`${i+1}. ${c.name}`"></span>
+                  <button class="x" @click.stop="removeClass(c.id)" title="Delete class">×</button>
+                </div>
+                <input class="class-queries" type="text"
+                       placeholder="search aliases: cars, trucks"
+                       :value="(c.queries || []).join(', ')"
+                       @click.stop
+                       @change="setClassQueries(c, $event.target.value); save()">
               </li>
             </template>
           </ul>

@@ -477,10 +477,19 @@ function gcv() {
       const name = (this.newClassName || "").trim();
       if (!name) return;
       const id = (Math.max(0, ...this.classes.map(c => c.id)) || 0) + 1;
-      this.classes.push({id, name, colour: COLOURS[this.classes.length % COLOURS.length]});
+      this.classes.push({
+        id, name,
+        colour: COLOURS[this.classes.length % COLOURS.length],
+        queries: [name],
+      });
       if (this.currentClass === null) this.currentClass = id;
       this.newClassName = "";
       this.save();
+    },
+
+    setClassQueries(c, text) {
+      const qs = text.split(",").map(s => s.trim()).filter(Boolean);
+      c.queries = qs.length ? qs : [c.name];
     },
     removeClass(id) {
       if (!confirm("Remove class and all its boxes?")) return;
