@@ -165,8 +165,19 @@ main { padding: 16px; }
 .panel h3 { margin: 8px 0 4px; font-size: 12px; text-transform: uppercase;
             letter-spacing: 1px; color: var(--muted); }
 ul.classes, ul.boxes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.classes li, .boxes li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
-.classes li.active, .boxes li.active { background: var(--panel2); }
+.classes li { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.classes li.active { background: var(--panel2); }
+.class-head { display: flex; align-items: center; gap: 6px; }
+.class-queries {
+  margin-left: 20px; padding: 2px 6px; font-size: 11px;
+  background: transparent; border: 1px solid transparent; border-radius: 3px;
+  color: var(--muted); width: calc(100% - 24px);
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.class-queries:hover { border-color: var(--border); }
+.class-queries:focus { outline: none; border-color: var(--accent); background: var(--bg); color: var(--fg); }
+.boxes li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+.boxes li.active { background: var(--panel2); }
 .swatch { width: 12px; height: 12px; border-radius: 2px; flex: none; }
 .classes li .x, .boxes li .x { margin-left: auto; background: transparent; border: none; color: var(--muted); cursor: pointer; }
 .addclass { display: flex; gap: 4px; }
