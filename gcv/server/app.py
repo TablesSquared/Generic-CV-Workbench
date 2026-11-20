@@ -1,12 +1,14 @@
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 from flask import Flask, Response, abort, jsonify, request, send_file
 
 from .coco import build_coco_zip
+from .jobs import jobs as job_registry
 from .storage import (
     data_dir,
     delete_project,
@@ -169,40 +171,58 @@ def api_infer(pid: str):
 
     frames = sorted(proj.frames_dir.glob("*.jpg"))
     frame_pairs = [(int(f.stem), f) for f in frames]
+    job = job_registry.create(model=model, total=len(frame_pairs))
 
-    try:
-        results = labeller.run(frame_pairs, queries, threshold=threshold)
-    except Exception as e:
-        abort(500, description=f"inference failed: {e}")
+    def _run():
+        try:
+            def progress_cb(done, total):
+                job_registry.update(job.id, done=done, total=total)
+            results = labeller.run(frame_pairs, queries, threshold=threshold, progress=progress_cb)
 
-    out_frames = ann.get("frames", {})
-    if mode == "replace":
-        out_frames = {}
+            out_frames = ann.get("frames", {})
+            if mode == "replace":
+                out_frames = {}
+            added = 0
+            for frame_i, dets in results.items():
+                key = str(frame_i)
+                existing = out_frames.get(key, [])
+                if mode == "merge":
+                    existing = [b for b in existing if b.get("source") != "model"]
+                new_boxes = []
+                for d in dets:
+                    if not (0 <= d.class_idx < len(class_ids)):
+                        continue
+                    new_boxes.append({
+                        "id": f"m_{frame_i}_{len(new_boxes)}",
+                        "class_id": class_ids[d.class_idx],
+                        "x": round(d.x, 2), "y": round(d.y, 2),
+                        "w": round(d.w, 2), "h": round(d.h, 2),
+                        "source": "model",
+                        "confidence": round(d.confidence, 4),
+                    })
+                added += len(new_boxes)
+                out_frames[key] = existing + new_boxes
+            ann["frames"] = out_frames
+            write_json_atomic(proj.annotations_path, ann)
+            job_registry.update(
+                job.id, status="done", added=added,
+                frames_touched=len(results), finished_at=time.time(),
+            )
+        except Exception as e:
+            job_registry.update(
+                job.id, status="error", error=str(e), finished_at=time.time(),
+            )
 
-    added = 0
-    for frame_i, dets in results.items():
-        key = str(frame_i)
-        existing = out_frames.get(key, [])
-        if mode == "merge":
-            existing = [b for b in existing if b.get("source") != "model"]
-        new_boxes = []
-        for d in dets:
-            if not (0 <= d.class_idx < len(class_ids)):
-                continue
-            new_boxes.append({
-                "id": f"m_{frame_i}_{len(new_boxes)}",
-                "class_id": class_ids[d.class_idx],
-                "x": round(d.x, 2), "y": round(d.y, 2),
-                "w": round(d.w, 2), "h": round(d.h, 2),
-                "source": "model",
-                "confidence": round(d.confidence, 4),
-            })
-        added += len(new_boxes)
-        out_frames[key] = existing + new_boxes
+    threading.Thread(target=_run, daemon=True).start()
+    return jsonify({"job_id": job.id, "total": job.total})
 
-    ann["frames"] = out_frames
-    write_json_atomic(proj.annotations_path, ann)
-    return jsonify({"ok": True, "added": added, "frames_touched": len(results)})
+
+@app.get("/api/jobs/<jid>")
+def api_job(jid: str):
+    job = job_registry.get(jid)
+    if job is None:
+        abort(404)
+    return jsonify(job.to_dict())
 
 
 @app.get("/api/projects/<pid>/export")
