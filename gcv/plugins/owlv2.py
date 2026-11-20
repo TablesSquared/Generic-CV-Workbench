@@ -61,9 +61,18 @@ class OwlV2(Labeller):
                 target_sizes = torch.tensor(
                     [[h, w] for w, h in sizes], device=device
                 )
-                results = processor.post_process_object_detection(
-                    outputs, threshold=threshold, target_sizes=target_sizes
+                # transformers v5 renamed this; fall back through older names.
+                pp = (
+                    getattr(processor, "post_process_grounded_object_detection", None)
+                    or getattr(processor, "post_process_object_detection", None)
+                    or getattr(processor.image_processor, "post_process_object_detection", None)
                 )
+                if pp is None:
+                    raise RuntimeError(
+                        "no post-process method found on Owlv2Processor; "
+                        "check your transformers version"
+                    )
+                results = pp(outputs, threshold=threshold, target_sizes=target_sizes)
                 for (frame_i, _), res in zip(batch, results):
                     dets: list[Detection] = []
                     for box, score, lbl in zip(res["boxes"], res["scores"], res["labels"]):
