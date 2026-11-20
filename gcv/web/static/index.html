@@ -41,16 +41,46 @@
   <!-- LABEL TAB -->
   <main x-show="tab==='label'">
     <template x-if="!project">
-      <section class="dropzone"
-               @dragover.prevent @dragenter.prevent
-               @drop.prevent="onDrop($event)">
-        <h2>Drop a video to start</h2>
-        <p>MP4 / MOV / MKV, max 60&nbsp;seconds.</p>
-        <label class="btn">
-          <input type="file" accept="video/*" @change="onPick($event)" hidden>
-          Choose file
-        </label>
-        <p class="hint" x-text="uploadMsg"></p>
+      <section class="chooser"
+               x-transition:enter="fade-in"
+               x-transition:enter-start="fade-in-start"
+               x-transition:enter-end="fade-in-end">
+        <div class="chooser-new"
+             @dragover.prevent="dragOver=true"
+             @dragleave.prevent="dragOver=false"
+             @dragenter.prevent
+             @drop.prevent="dragOver=false; onDrop($event)"
+             :class="{'drag-over': dragOver}">
+          <div class="chooser-icon">＋</div>
+          <h2>New project</h2>
+          <p>Drop a video here, or pick one.<br>MP4 / MOV / MKV &middot; max 60&nbsp;seconds</p>
+          <label class="btn">
+            <input type="file" accept="video/*" @change="onPick($event)" hidden>
+            Choose file
+          </label>
+          <p class="hint" x-text="uploadMsg"></p>
+        </div>
+
+        <div class="chooser-existing" x-show="projects.length > 0">
+          <h3>Continue an existing project</h3>
+          <div class="proj-grid">
+            <template x-for="(p, i) in projects" :key="p.id">
+              <button class="proj-card"
+                      @click="loadProject(p.id)"
+                      :style="`animation-delay: ${i * 40}ms`">
+                <div class="proj-thumb">
+                  <img :src="`/api/projects/${p.id}/frame/1`"
+                       loading="lazy"
+                       @error="$el.style.visibility='hidden'">
+                </div>
+                <div class="proj-info">
+                  <strong x-text="p.name || p.id"></strong>
+                  <span x-text="`${p.total_frames || 0} frames${p.width ? ' · ' + p.width + '×' + p.height : ''}`"></span>
+                </div>
+              </button>
+            </template>
+          </div>
+        </div>
       </section>
     </template>
 
@@ -100,7 +130,7 @@
 
           <h3>Auto-label</h3>
           <div class="autolabel">
-            <select x-model="inferModel" :disabled="inferring">
+            <select x-model="inferModel" :disabled="inferring" @change="save()">
               <template x-for="p in plugins" :key="p.name">
                 <option :value="p.name" :disabled="!p.available"
                         x-text="p.display_name + (p.available ? '' : ' — ' + p.reason)"></option>
@@ -108,17 +138,21 @@
             </select>
             <label class="row">
               <span>Confidence</span>
-              <input type="range" min="0.05" max="0.9" step="0.05" x-model.number="inferThreshold" :disabled="inferring">
+              <input type="range" min="0.05" max="0.9" step="0.05"
+                     x-model.number="inferThreshold" :disabled="inferring" @change="save()">
               <code x-text="inferThreshold"></code>
             </label>
             <label class="row">
               <span>Mode</span>
-              <select x-model="inferMode" :disabled="inferring">
+              <select x-model="inferMode" :disabled="inferring" @change="save()">
                 <option value="merge">Merge (keep manual)</option>
                 <option value="replace">Replace all</option>
               </select>
             </label>
-            <button class="btn" @click="runInference()" :disabled="inferring || classes.length===0">
+            <button class="btn run-btn"
+                    :class="{pulsing: !inferring && classes.length > 0}"
+                    @click="runInference()"
+                    :disabled="inferring || classes.length===0">
               <span x-text="inferring ? 'Running…' : `Run on ${project.total_frames} frames`"></span>
             </button>
             <p class="hint" x-show="classes.length===0">Add a class first — class names become the prompts.</p>
@@ -151,6 +185,22 @@
       </section>
     </template>
   </main>
+
+  <!-- TOASTS -->
+  <div class="toasts">
+    <template x-for="t in toasts" :key="t.id">
+      <div class="toast" :class="t.type"
+           x-transition:enter="toast-enter"
+           x-transition:enter-start="toast-enter-start"
+           x-transition:enter-end="toast-enter-end"
+           x-transition:leave="toast-leave"
+           x-transition:leave-start="toast-leave-start"
+           x-transition:leave-end="toast-leave-end">
+        <span class="toast-icon" x-text="t.type === 'success' ? '✓' : t.type === 'error' ? '×' : 'i'"></span>
+        <span x-text="t.message"></span>
+      </div>
+    </template>
+  </div>
 
   <!-- DATASETS TAB -->
   <main x-show="tab==='datasets'">

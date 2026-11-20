@@ -34,6 +34,12 @@ function gcv() {
     // --- progress bar
     busy: {active: false, label: "", percent: -1},
 
+    // --- chooser / dropzone
+    dragOver: false,
+
+    // --- toasts
+    toasts: [],
+
     // --- interaction state
     dragging: null,       // {mode: 'draw'|'move'|'resize', boxId?, handle?, startX, startY, origBox?}
     saveTimer: null,
@@ -54,6 +60,14 @@ function gcv() {
     },
     stopBusy() {
       this.busy = {active: false, label: "", percent: -1};
+    },
+
+    toast(message, type = "info") {
+      const id = Math.random().toString(36).slice(2, 8);
+      this.toasts.push({id, message, type});
+      setTimeout(() => {
+        this.toasts = this.toasts.filter(t => t.id !== id);
+      }, 3500);
     },
 
     async loadPlugins() {
@@ -83,16 +97,18 @@ function gcv() {
         if (!r.ok) {
           const err = await r.json().catch(() => ({error: r.statusText}));
           this.inferMsg = "failed: " + (err.error || r.statusText);
+          this.toast("Inference failed: " + (err.error || r.statusText), "error");
         } else {
           const res = await r.json();
           this.inferMsg = `added ${res.added} boxes across ${res.frames_touched} frames`;
-          // reload annotations
+          this.toast(`Added ${res.added} boxes across ${res.frames_touched} frames`, "success");
           const fresh = await (await fetch(`/api/projects/${this.project.id}`)).json();
           this.frames = fresh.annotations.frames || {};
           this.redraw();
         }
       } catch (e) {
         this.inferMsg = "failed: " + e.message;
+        this.toast("Inference failed: " + e.message, "error");
       } finally {
         this.inferring = false;
         this.status = "ready";
@@ -132,6 +148,10 @@ function gcv() {
       this.project = {id, ...r.meta};
       this.classes = r.annotations.classes || [];
       this.frames = r.annotations.frames || {};
+      const preset = r.annotations.preset || {};
+      if (preset.model)     this.inferModel     = preset.model;
+      if (preset.threshold !== undefined) this.inferThreshold = preset.threshold;
+      if (preset.mode)      this.inferMode      = preset.mode;
       this.currentClass = this.classes[0]?.id ?? null;
       this.frame = 0;
       this.selectedBoxId = null;
@@ -184,8 +204,10 @@ function gcv() {
           xhr.send(fd);
         });
         await this.loadProject(meta.id);
+        this.toast(`Loaded ${meta.name} — ${meta.total_frames} frames`, "success");
       } catch (e) {
         this.uploadMsg = "failed: " + e.message;
+        this.toast("Upload failed: " + e.message, "error");
       } finally {
         this.stopBusy();
       }
@@ -207,9 +229,11 @@ function gcv() {
         a.remove();
         URL.revokeObjectURL(url);
         this.status = "exported";
+        this.toast("COCO export downloaded", "success");
         setTimeout(() => this.status = "ready", 1200);
       } catch (e) {
         this.status = "export failed: " + e.message;
+        this.toast("Export failed: " + e.message, "error");
       } finally {
         this.stopBusy();
       }
@@ -469,6 +493,7 @@ function gcv() {
 
     // --------- autosave
     save() {
+      if (!this.project) return;
       clearTimeout(this.saveTimer);
       this.saveTimer = setTimeout(async () => {
         this.status = "saving…";
@@ -481,6 +506,11 @@ function gcv() {
             total_frames: this.project.total_frames,
             classes: this.classes,
             frames: this.frames,
+            preset: {
+              model: this.inferModel,
+              threshold: this.inferThreshold,
+              mode: this.inferMode,
+            },
           }),
         });
         this.status = "saved";
