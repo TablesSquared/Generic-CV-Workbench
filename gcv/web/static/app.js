@@ -23,14 +23,65 @@ function gcv() {
     // --- input binding
     newClassName: "",
 
+    // --- auto-label state
+    plugins: [],
+    inferModel: "",
+    inferThreshold: 0.2,
+    inferMode: "merge",
+    inferring: false,
+    inferMsg: "",
+
     // --- interaction state
     dragging: null,       // {mode: 'draw'|'move'|'resize', boxId?, handle?, startX, startY, origBox?}
     saveTimer: null,
 
     async init() {
       await this.refreshProjects();
+      await this.loadPlugins();
       document.addEventListener("keydown", e => this.onKey(e));
       window.addEventListener("resize", () => this.redraw());
+    },
+
+    async loadPlugins() {
+      try {
+        this.plugins = await (await fetch("/api/plugins")).json();
+        const firstAvail = this.plugins.find(p => p.available);
+        if (firstAvail) this.inferModel = firstAvail.name;
+      } catch { this.plugins = []; }
+    },
+
+    async runInference() {
+      if (!this.project || this.classes.length === 0 || this.inferring) return;
+      this.inferring = true;
+      this.inferMsg = "loading model and running — this can take a while";
+      this.status = "inferring…";
+      try {
+        const r = await fetch(`/api/projects/${this.project.id}/infer`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            model: this.inferModel,
+            threshold: this.inferThreshold,
+            mode: this.inferMode,
+          }),
+        });
+        if (!r.ok) {
+          const err = await r.json().catch(() => ({error: r.statusText}));
+          this.inferMsg = "failed: " + (err.error || r.statusText);
+        } else {
+          const res = await r.json();
+          this.inferMsg = `added ${res.added} boxes across ${res.frames_touched} frames`;
+          // reload annotations
+          const fresh = await (await fetch(`/api/projects/${this.project.id}`)).json();
+          this.frames = fresh.annotations.frames || {};
+          this.redraw();
+        }
+      } catch (e) {
+        this.inferMsg = "failed: " + e.message;
+      } finally {
+        this.inferring = false;
+        this.status = "ready";
+      }
     },
 
     // --------- projects list

@@ -26,6 +26,14 @@ cd Generic-CV-V2
 pip install -e .
 ```
 
+For auto-labelling (OWLv2, LocateAnything-3B) also install the inference extras:
+
+```bash
+pip install -e .[inference]
+```
+
+This pulls `torch`, `transformers`, `accelerate`. Needs ~6 GB disk. Uses CUDA if available, falls back to CPU (slow).
+
 Optional — use a virtualenv:
 
 ```bash
@@ -94,11 +102,21 @@ python -m gcv serve --data-dir D:/gcv-data
 
 Lists every project. **Open** reloads a project back into the Label tab. **Export** downloads its COCO zip. **Delete** removes the project folder (irreversible).
 
+### Auto-label (M3)
+
+Right panel → **Auto-label** section:
+
+1. Add the classes you want detected (names become prompts).
+2. Pick a model (OWLv2 or LocateAnything-3B).
+3. Pick a confidence threshold and merge/replace mode.
+4. Click **Run**. The server runs the model on every extracted frame and merges boxes back into the timeline.
+
+Merge mode preserves manual boxes; replace mode wipes everything and starts fresh. Needs `[inference]` extras installed.
+
 ## Status
 
-M0–M2 slice only: upload + manual bbox edit + COCO export. Not yet wired up:
+Shipped: M0–M3. Not yet wired up:
 
-- M3 — VLM pre-labelling (OWLv2 + LocateAnything-3B plugins)
 - M4 — pHash dedup slider on export
 - M5 — Train tab (Ultralytics YOLO, live loss/mAP)
 - M6 — Convert tab (ONNX + Hailo HEF + IMX500 `.rpk`)

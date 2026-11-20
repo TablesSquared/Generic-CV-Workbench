@@ -70,6 +70,17 @@ ul.classes, ul.boxes { list-style: none; margin: 0; padding: 0; display: flex; f
 .addclass { display: flex; gap: 4px; }
 .addclass input { flex: 1; padding: 4px 6px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; }
 .addclass button { padding: 4px 10px; background: var(--panel2); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+.autolabel { display: flex; flex-direction: column; gap: 6px; }
+.autolabel select, .autolabel input[type=range] {
+  width: 100%; padding: 4px 6px; background: var(--panel2); border: 1px solid var(--border);
+  border-radius: 4px; color: var(--fg);
+}
+.autolabel .row { display: grid; grid-template-columns: 80px 1fr auto; gap: 6px; align-items: center; font-size: 12px; }
+.autolabel .row code { color: var(--muted); font-size: 11px; min-width: 2em; text-align: right; }
+.autolabel .btn { width: 100%; }
+.autolabel .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.autolabel .hint { font-size: 11px; color: var(--muted); margin: 0; }
+
 .meta { display: grid; grid-template-columns: 70px 1fr; row-gap: 2px; font-size: 12px; }
 .meta span { color: var(--muted); }
 .meta code { font-size: 11px; }

@@ -1,0 +1,87 @@
+import importlib.util
+from pathlib import Path
+from typing import Callable
+
+from PIL import Image
+
+from .base import Detection, Labeller, chunked
+from .registry import register
+
+
+OWL_MODEL = "google/owlv2-large-patch14-ensemble"
+BATCH_SIZE = 4
+
+
+class OwlV2(Labeller):
+    name = "owlv2"
+    display_name = "OWLv2 (google/owlv2-large-patch14-ensemble)"
+
+    def available(self) -> tuple[bool, str]:
+        for mod in ("torch", "transformers"):
+            if importlib.util.find_spec(mod) is None:
+                return False, f"missing {mod} (install with `pip install -e .[inference]`)"
+        return True, ""
+
+    def run(
+        self,
+        frames: list[tuple[int, Path]],
+        queries: list[str],
+        threshold: float,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> dict[int, list[Detection]]:
+        import torch
+        from transformers import Owlv2ForObjectDetection, Owlv2Processor
+
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+        dtype = torch.float16 if device == "cuda" else torch.float32
+        processor = Owlv2Processor.from_pretrained(OWL_MODEL)
+        model = (
+            Owlv2ForObjectDetection
+            .from_pretrained(OWL_MODEL, torch_dtype=dtype)
+            .to(device)
+            .eval()
+        )
+
+        owl_queries = [f"a photo of a {q}" for q in queries]
+        out: dict[int, list[Detection]] = {}
+        done = 0
+
+        try:
+            for batch in chunked(frames, BATCH_SIZE):
+                pil_images = [Image.open(p).convert("RGB") for _, p in batch]
+                sizes = [img.size for img in pil_images]  # (w, h)
+                inputs = processor(
+                    text=[owl_queries] * len(pil_images),
+                    images=pil_images,
+                    return_tensors="pt",
+                    padding=True,
+                ).to(device)
+                with torch.inference_mode():
+                    outputs = model(**inputs)
+                target_sizes = torch.tensor(
+                    [[h, w] for w, h in sizes], device=device
+                )
+                results = processor.post_process_object_detection(
+                    outputs, threshold=threshold, target_sizes=target_sizes
+                )
+                for (frame_i, _), res in zip(batch, results):
+                    dets: list[Detection] = []
+                    for box, score, lbl in zip(res["boxes"], res["scores"], res["labels"]):
+                        x1, y1, x2, y2 = box.tolist()
+                        dets.append(Detection(
+                            x=x1, y=y1, w=x2 - x1, h=y2 - y1,
+                            class_idx=int(lbl),
+                            confidence=float(score),
+                        ))
+                    out[frame_i] = dets
+                done += len(batch)
+                if progress:
+                    progress(done, len(frames))
+        finally:
+            del model
+            if device == "cuda":
+                torch.cuda.empty_cache()
+        return out
+
+
+register(OwlV2())
