@@ -67,7 +67,8 @@ class LocateAnything(Labeller):
 
                 dets: list[Detection] = []
                 for cls_idx, query in enumerate(queries):
-                    question = f"Locate every {query} in the image."
+                    # [cheesecake] V1 prompt wording — more consistent on the grounded output
+                    question = f"Locate all the instances that match the following description: {query}."
                     messages = [{"role": "user", "content": [
                         {"type": "image", "image": image},
                         {"type": "text", "text": question},
@@ -80,22 +81,27 @@ class LocateAnything(Labeller):
                         text=[text], images=images, videos=videos, return_tensors="pt"
                     ).to(device)
                     pixel_values = inputs["pixel_values"].to(dtype)
-                    with torch.no_grad():
-                        response = model.generate(
-                            pixel_values=pixel_values,
-                            input_ids=inputs["input_ids"],
-                            attention_mask=inputs["attention_mask"],
-                            image_grid_hws=inputs.get("image_grid_hws"),
-                            tokenizer=tokenizer,
-                            max_new_tokens=MAX_NEW_TOKENS,
-                            use_cache=True,
-                            generation_mode="hybrid",
-                            temperature=0.7,
-                            do_sample=True,
-                            top_p=0.9,
-                            repetition_penalty=1.1,
-                            verbose=False,
-                        )
+                    try:
+                        with torch.no_grad():
+                            response = model.generate(
+                                pixel_values=pixel_values,
+                                input_ids=inputs["input_ids"],
+                                attention_mask=inputs["attention_mask"],
+                                image_grid_hws=inputs.get("image_grid_hws"),
+                                tokenizer=tokenizer,
+                                max_new_tokens=MAX_NEW_TOKENS,
+                                use_cache=True,
+                                generation_mode="hybrid",
+                                temperature=0.7,
+                                do_sample=True,
+                                top_p=0.9,
+                                repetition_penalty=1.1,
+                                verbose=False,
+                            )
+                    except torch.cuda.OutOfMemoryError:
+                        # [cheesecake] V1 behaviour: skip this query on OOM, free cache, keep going
+                        torch.cuda.empty_cache()
+                        continue
                     answer = response[0] if isinstance(response, tuple) else response
                     answer_text = answer if isinstance(answer, str) else str(answer)
                     for m in _BOX_RE.finditer(answer_text):
@@ -110,6 +116,8 @@ class LocateAnything(Labeller):
                 done += 1
                 if progress:
                     progress(done, len(frames))
+                if device == "cuda":
+                    torch.cuda.empty_cache()  # [cheesecake] V1 clears every image
         finally:
             del model
             if device == "cuda":
