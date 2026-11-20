@@ -1,0 +1,364 @@
+// gcv Label tab — vanilla Alpine + canvas
+const COLOURS = ["#2ecc71","#e74c3c","#3498db","#f39c12","#9b59b6","#1abc9c","#e67e22","#ecf0f1","#95a5a6"];
+
+function uid() { return "b_" + Math.random().toString(36).slice(2, 8); }
+
+function gcv() {
+  return {
+    // --- top state
+    tab: "label",
+    status: "ready",
+    uploadMsg: "",
+    projects: [],
+
+    // --- project state
+    project: null,
+    classes: [],
+    frames: {},           // {frame_n: [box, ...]}
+    frame: 0,
+    playing: false,
+    currentClass: null,
+    selectedBoxId: null,
+
+    // --- input binding
+    newClassName: "",
+
+    // --- interaction state
+    dragging: null,       // {mode: 'draw'|'move'|'resize', boxId?, handle?, startX, startY, origBox?}
+    saveTimer: null,
+
+    async init() {
+      await this.refreshProjects();
+      document.addEventListener("keydown", e => this.onKey(e));
+      window.addEventListener("resize", () => this.redraw());
+    },
+
+    // --------- projects list
+    async refreshProjects() {
+      this.projects = await (await fetch("/api/projects")).json();
+    },
+
+    async delProject(id) {
+      if (!confirm("Delete project " + id + "?")) return;
+      await fetch("/api/projects/" + id, {method: "DELETE"});
+      if (this.project && this.project.id === id) this.closeProject();
+      await this.refreshProjects();
+    },
+
+    async loadProject(id) {
+      this.status = "loading…";
+      const r = await (await fetch("/api/projects/" + id)).json();
+      this.project = {id, ...r.meta};
+      this.classes = r.annotations.classes || [];
+      this.frames = r.annotations.frames || {};
+      this.currentClass = this.classes[0]?.id ?? null;
+      this.frame = 0;
+      this.selectedBoxId = null;
+      this.$nextTick(() => this.seekFrame());
+      this.status = "ready";
+    },
+
+    closeProject() {
+      this.project = null;
+      this.frames = {};
+      this.classes = [];
+      this.refreshProjects();
+    },
+
+    // --------- upload
+    async onDrop(e) {
+      const f = e.dataTransfer.files[0];
+      if (f) await this.upload(f);
+    },
+    async onPick(e) {
+      const f = e.target.files[0];
+      if (f) await this.upload(f);
+    },
+    async upload(file) {
+      this.uploadMsg = "uploading " + file.name + "…";
+      const fd = new FormData();
+      fd.append("video", file);
+      const r = await fetch("/api/projects?fps=10", {method: "POST", body: fd});
+      if (!r.ok) {
+        this.uploadMsg = "failed: " + (await r.text());
+        return;
+      }
+      const meta = await r.json();
+      this.uploadMsg = "";
+      await this.loadProject(meta.id);
+    },
+
+    // --------- playback
+    get vid() { return document.getElementById("vid"); },
+    get canvas() { return document.getElementById("overlay"); },
+
+    onVidReady() {
+      this.fitCanvas();
+      this.redraw();
+    },
+    fitCanvas() {
+      const c = this.canvas, v = this.vid;
+      if (!c || !v) return;
+      c.width = v.clientWidth;
+      c.height = v.clientHeight;
+    },
+    seekFrame() {
+      const v = this.vid;
+      if (!v || !this.project) return;
+      v.currentTime = this.frame / this.project.fps + 1e-4;
+      this.redraw();
+    },
+    onTime() {
+      if (!this.playing) return;
+      const f = Math.floor(this.vid.currentTime * this.project.fps);
+      if (f !== this.frame) {
+        this.frame = f;
+        this.redraw();
+      }
+    },
+    togglePlay() {
+      const v = this.vid;
+      if (this.playing) { v.pause(); this.playing = false; }
+      else              { v.play().catch(()=>{}); this.playing = true; }
+    },
+    step(n) {
+      this.playing = false; this.vid.pause();
+      const max = this.project.total_frames - 1;
+      this.frame = Math.max(0, Math.min(max, this.frame + n));
+      this.seekFrame();
+    },
+
+    // --------- classes
+    addClass() {
+      const name = (this.newClassName || "").trim();
+      if (!name) return;
+      const id = (Math.max(0, ...this.classes.map(c => c.id)) || 0) + 1;
+      this.classes.push({id, name, colour: COLOURS[this.classes.length % COLOURS.length]});
+      if (this.currentClass === null) this.currentClass = id;
+      this.newClassName = "";
+      this.save();
+    },
+    removeClass(id) {
+      if (!confirm("Remove class and all its boxes?")) return;
+      this.classes = this.classes.filter(c => c.id !== id);
+      for (const k of Object.keys(this.frames)) {
+        this.frames[k] = this.frames[k].filter(b => b.class_id !== id);
+      }
+      if (this.currentClass === id) this.currentClass = this.classes[0]?.id ?? null;
+      this.redraw();
+      this.save();
+    },
+    nameOf(id)   { return this.classes.find(c => c.id === id)?.name ?? "?"; },
+    colourOf(id) { return this.classes.find(c => c.id === id)?.colour ?? "#fff"; },
+
+    // --------- boxes
+    currentBoxes() { return this.frames[this.frame] || []; },
+
+    addBox(x, y, w, h) {
+      if (this.currentClass === null) {
+        this.status = "pick or add a class first";
+        return null;
+      }
+      const b = {
+        id: uid(), class_id: this.currentClass,
+        x: Math.round(x), y: Math.round(y),
+        w: Math.round(w), h: Math.round(h),
+        source: "manual", confidence: null,
+      };
+      (this.frames[this.frame] ||= []).push(b);
+      this.selectedBoxId = b.id;
+      this.save();
+      return b;
+    },
+
+    deleteBox(id) {
+      const arr = this.frames[this.frame];
+      if (!arr) return;
+      this.frames[this.frame] = arr.filter(b => b.id !== id);
+      if (this.selectedBoxId === id) this.selectedBoxId = null;
+      this.redraw();
+      this.save();
+    },
+
+    // --------- canvas interaction
+    stageCoords(e) {
+      const r = this.canvas.getBoundingClientRect();
+      const sx = this.project.width / r.width;
+      const sy = this.project.height / r.height;
+      return {
+        x: (e.clientX - r.left) * sx,
+        y: (e.clientY - r.top)  * sy,
+        cx: e.clientX - r.left,
+        cy: e.clientY - r.top,
+      };
+    },
+
+    hitTest(x, y) {
+      const boxes = this.currentBoxes();
+      // reverse so top-most wins
+      for (let i = boxes.length - 1; i >= 0; i--) {
+        const b = boxes[i];
+        const handle = this.hitHandle(b, x, y);
+        if (handle) return {box: b, handle};
+        if (x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h) {
+          return {box: b, handle: null};
+        }
+      }
+      return null;
+    },
+
+    hitHandle(b, x, y) {
+      const h = 8 * (this.project.width / this.canvas.width);
+      const corners = {
+        nw: [b.x, b.y], ne: [b.x+b.w, b.y],
+        sw: [b.x, b.y+b.h], se: [b.x+b.w, b.y+b.h],
+      };
+      for (const [name, [cx, cy]] of Object.entries(corners)) {
+        if (Math.abs(x-cx) < h && Math.abs(y-cy) < h) return name;
+      }
+      return null;
+    },
+
+    onDown(e) {
+      if (!this.project) return;
+      const p = this.stageCoords(e);
+      const hit = this.hitTest(p.x, p.y);
+      if (hit) {
+        this.selectedBoxId = hit.box.id;
+        this.dragging = hit.handle
+          ? {mode: "resize", boxId: hit.box.id, handle: hit.handle, startX: p.x, startY: p.y, origBox: {...hit.box}}
+          : {mode: "move",   boxId: hit.box.id, startX: p.x, startY: p.y, origBox: {...hit.box}};
+      } else {
+        // draw new box
+        const b = this.addBox(p.x, p.y, 1, 1);
+        if (b) {
+          this.dragging = {mode: "draw", boxId: b.id, startX: p.x, startY: p.y};
+        }
+      }
+      this.redraw();
+    },
+
+    onMove(e) {
+      if (!this.project) return;
+      const p = this.stageCoords(e);
+      if (!this.dragging) {
+        // hover cursor hint
+        const hit = this.hitTest(p.x, p.y);
+        this.canvas.style.cursor = hit?.handle ? "nwse-resize" : (hit ? "move" : "crosshair");
+        return;
+      }
+      const d = this.dragging;
+      const b = this.frames[this.frame].find(x => x.id === d.boxId);
+      if (!b) return;
+      if (d.mode === "draw") {
+        b.x = Math.min(d.startX, p.x);
+        b.y = Math.min(d.startY, p.y);
+        b.w = Math.abs(p.x - d.startX);
+        b.h = Math.abs(p.y - d.startY);
+      } else if (d.mode === "move") {
+        b.x = d.origBox.x + (p.x - d.startX);
+        b.y = d.origBox.y + (p.y - d.startY);
+      } else if (d.mode === "resize") {
+        const o = d.origBox;
+        let x1 = o.x, y1 = o.y, x2 = o.x+o.w, y2 = o.y+o.h;
+        if (d.handle.includes("n")) y1 = p.y;
+        if (d.handle.includes("s")) y2 = p.y;
+        if (d.handle.includes("w")) x1 = p.x;
+        if (d.handle.includes("e")) x2 = p.x;
+        b.x = Math.min(x1, x2); b.y = Math.min(y1, y2);
+        b.w = Math.abs(x2-x1); b.h = Math.abs(y2-y1);
+      }
+      // clamp
+      b.x = Math.max(0, Math.min(this.project.width-1,  b.x));
+      b.y = Math.max(0, Math.min(this.project.height-1, b.y));
+      b.w = Math.max(1, Math.min(this.project.width  - b.x, b.w));
+      b.h = Math.max(1, Math.min(this.project.height - b.y, b.h));
+      this.redraw();
+    },
+
+    onUp(e) {
+      if (this.dragging) {
+        // kill tiny accidental boxes from a click
+        const b = this.frames[this.frame]?.find(x => x.id === this.dragging.boxId);
+        if (b && this.dragging.mode === "draw" && (b.w < 3 || b.h < 3)) {
+          this.deleteBox(b.id);
+        }
+        this.save();
+      }
+      this.dragging = null;
+    },
+
+    // --------- drawing
+    redraw() {
+      const c = this.canvas; if (!c) return;
+      this.fitCanvas();
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, c.width, c.height);
+      if (!this.project) return;
+      const sx = c.width / this.project.width;
+      const sy = c.height / this.project.height;
+      const boxes = this.currentBoxes();
+      for (const b of boxes) {
+        const col = this.colourOf(b.class_id);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = b.id === this.selectedBoxId ? 3 : 2;
+        ctx.strokeRect(b.x*sx, b.y*sy, b.w*sx, b.h*sy);
+        // label
+        ctx.fillStyle = col;
+        ctx.font = "12px system-ui";
+        const label = this.nameOf(b.class_id);
+        const w = ctx.measureText(label).width + 8;
+        ctx.fillRect(b.x*sx, b.y*sy - 16, w, 16);
+        ctx.fillStyle = "#000";
+        ctx.fillText(label, b.x*sx + 4, b.y*sy - 4);
+        // handles on selection
+        if (b.id === this.selectedBoxId) {
+          const hs = 6;
+          ctx.fillStyle = col;
+          for (const [hx, hy] of [[b.x,b.y],[b.x+b.w,b.y],[b.x,b.y+b.h],[b.x+b.w,b.y+b.h]]) {
+            ctx.fillRect(hx*sx - hs/2, hy*sy - hs/2, hs, hs);
+          }
+        }
+      }
+    },
+
+    // --------- keyboard
+    onKey(e) {
+      if (!this.project) return;
+      const inField = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || "");
+      if (inField) return;
+      if (e.key === " ")                    { e.preventDefault(); this.togglePlay(); }
+      else if (e.key === "ArrowLeft")       { this.step(e.shiftKey ? -10 : -1); }
+      else if (e.key === "ArrowRight")      { this.step(e.shiftKey ?  10 :  1); }
+      else if (e.key === "Backspace" || e.key === "Delete") {
+        if (this.selectedBoxId) { e.preventDefault(); this.deleteBox(this.selectedBoxId); }
+      }
+      else if (/^[1-9]$/.test(e.key)) {
+        const idx = parseInt(e.key, 10) - 1;
+        const c = this.classes[idx];
+        if (c) this.currentClass = c.id;
+      }
+    },
+
+    // --------- autosave
+    save() {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(async () => {
+        this.status = "saving…";
+        await fetch(`/api/projects/${this.project.id}/annotations`, {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            version: 1,
+            fps: this.project.fps,
+            total_frames: this.project.total_frames,
+            classes: this.classes,
+            frames: this.frames,
+          }),
+        });
+        this.status = "saved";
+        setTimeout(() => this.status = "ready", 800);
+      }, 300);
+    },
+  };
+}

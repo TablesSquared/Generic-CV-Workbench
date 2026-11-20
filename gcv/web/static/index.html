@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>gcv</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="https://unpkg.com/alpinejs@3.14.1/dist/cdn.min.js"></script>
+<script defer src="/static/app.js"></script>
+</head>
+<body x-data="gcv()" x-init="init()">
+  <header>
+    <div class="brand">gcv</div>
+    <nav>
+      <button :class="{active: tab==='label'}" @click="tab='label'">Label</button>
+      <button :class="{active: tab==='datasets'}" @click="tab='datasets'">Datasets</button>
+      <button disabled title="M5">Train</button>
+      <button disabled title="M6">Convert</button>
+    </nav>
+    <div class="spacer"></div>
+    <div class="status" x-text="status"></div>
+  </header>
+
+  <!-- LABEL TAB -->
+  <main x-show="tab==='label'">
+    <template x-if="!project">
+      <section class="dropzone"
+               @dragover.prevent @dragenter.prevent
+               @drop.prevent="onDrop($event)">
+        <h2>Drop a video to start</h2>
+        <p>MP4 / MOV / MKV, max 60&nbsp;seconds.</p>
+        <label class="btn">
+          <input type="file" accept="video/*" @change="onPick($event)" hidden>
+          Choose file
+        </label>
+        <p class="hint" x-text="uploadMsg"></p>
+      </section>
+    </template>
+
+    <template x-if="project">
+      <section class="editor">
+        <div class="stage">
+          <div class="videowrap" @mousedown="onDown($event)"
+                                 @mousemove="onMove($event)"
+                                 @mouseup="onUp($event)">
+            <video id="vid" :src="`/api/projects/${project.id}/video`"
+                   preload="auto"
+                   @timeupdate="onTime()"
+                   @loadedmetadata="onVidReady()"></video>
+            <canvas id="overlay"></canvas>
+          </div>
+          <div class="transport">
+            <button @click="step(-10)" title="Shift+←">⟪</button>
+            <button @click="step(-1)" title="←">◀</button>
+            <button @click="togglePlay()" title="Space">
+              <span x-text="playing ? '❚❚' : '▶'"></span>
+            </button>
+            <button @click="step(1)" title="→">▶</button>
+            <button @click="step(10)" title="Shift+→">⟫</button>
+            <input type="range" class="scrub" min="0" :max="project.total_frames-1"
+                   x-model.number="frame" @input="seekFrame()">
+            <span class="fcount">
+              <span x-text="frame"></span> / <span x-text="project.total_frames-1"></span>
+            </span>
+          </div>
+        </div>
+
+        <aside class="panel">
+          <h3>Classes</h3>
+          <ul class="classes">
+            <template x-for="(c, i) in classes" :key="c.id">
+              <li :class="{active: c.id===currentClass}" @click="currentClass=c.id">
+                <span class="swatch" :style="`background:${c.colour}`"></span>
+                <span x-text="`${i+1}. ${c.name}`"></span>
+                <button class="x" @click.stop="removeClass(c.id)" title="Delete class">×</button>
+              </li>
+            </template>
+          </ul>
+          <div class="addclass">
+            <input x-model="newClassName" placeholder="new class" @keyup.enter="addClass()">
+            <button @click="addClass()">+</button>
+          </div>
+
+          <h3>Boxes on this frame</h3>
+          <ul class="boxes">
+            <template x-for="b in currentBoxes()" :key="b.id">
+              <li :class="{active: b.id===selectedBoxId}" @click="selectedBoxId=b.id">
+                <span class="swatch" :style="`background:${colourOf(b.class_id)}`"></span>
+                <span x-text="nameOf(b.class_id) + ' — ' + Math.round(b.w)+'×'+Math.round(b.h)"></span>
+                <button class="x" @click.stop="deleteBox(b.id)" title="Delete (Backspace)">×</button>
+              </li>
+            </template>
+          </ul>
+
+          <h3>Project</h3>
+          <div class="meta">
+            <div><span>id</span><code x-text="project.id"></code></div>
+            <div><span>frames</span><code x-text="project.total_frames"></code></div>
+            <div><span>fps</span><code x-text="project.fps"></code></div>
+            <div><span>size</span><code x-text="`${project.width}×${project.height}`"></code></div>
+          </div>
+          <div class="actions">
+            <a class="btn" :href="`/api/projects/${project.id}/export`">Export COCO</a>
+            <button class="btn danger" @click="closeProject()">Close</button>
+          </div>
+        </aside>
+      </section>
+    </template>
+  </main>
+
+  <!-- DATASETS TAB -->
+  <main x-show="tab==='datasets'">
+    <section class="datasets">
+      <div class="dsheader">
+        <h2>Projects</h2>
+        <button class="btn" @click="refreshProjects()">Refresh</button>
+      </div>
+      <table>
+        <thead><tr><th>ID</th><th>Name</th><th>Frames</th><th>Size</th><th></th></tr></thead>
+        <tbody>
+          <template x-for="p in projects" :key="p.id">
+            <tr>
+              <td><code x-text="p.id"></code></td>
+              <td x-text="p.name || '—'"></td>
+              <td x-text="p.total_frames ?? '—'"></td>
+              <td x-text="p.width ? `${p.width}×${p.height}` : '—'"></td>
+              <td>
+                <button @click="loadProject(p.id); tab='label'">Open</button>
+                <a :href="`/api/projects/${p.id}/export`">Export</a>
+                <button class="danger" @click="delProject(p.id)">Delete</button>
+              </td>
+            </tr>
+          </template>
+          <tr x-show="projects.length===0"><td colspan="5" class="empty">No projects yet.</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>
