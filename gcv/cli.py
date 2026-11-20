@@ -1,28 +1,34 @@
+import argparse
 import os
 from pathlib import Path
 
-import typer
 
-app = typer.Typer(help="Generic-CV-Thing V2 CLI")
-
-
-@app.command()
-def serve(
-    host: str = "127.0.0.1",
-    port: int = 8000,
-    debug: bool = False,
-    data_dir: Path = Path.cwd() / "projects",
-):
-    """Start the web server."""
+def _serve(args: argparse.Namespace) -> None:
+    data_dir = Path(args.data_dir).resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
-    os.environ["GCV_DATA_DIR"] = str(data_dir.resolve())
+    os.environ["GCV_DATA_DIR"] = str(data_dir)
     from .server.app import app as flask_app
-    if debug:
-        flask_app.run(host=host, port=port, debug=True, use_reloader=True)
+    if args.debug:
+        flask_app.run(host=args.host, port=args.port, debug=True, use_reloader=True)
     else:
         from waitress import serve as waitress_serve
-        print(f"gcv serving on http://{host}:{port}")
-        waitress_serve(flask_app, host=host, port=port, threads=8)
+        print(f"gcv serving on http://{args.host}:{args.port}")
+        waitress_serve(flask_app, host=args.host, port=args.port, threads=8)
+
+
+def app() -> None:
+    p = argparse.ArgumentParser(prog="gcv", description="Generic-CV-Thing V2 CLI")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    s = sub.add_parser("serve", help="Start the web server")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
+    s.add_argument("--debug", action="store_true", help="Flask dev server with reload")
+    s.add_argument("--data-dir", default=str(Path.cwd() / "projects"))
+    s.set_defaults(func=_serve)
+
+    args = p.parse_args()
+    args.func(args)
 
 
 if __name__ == "__main__":
