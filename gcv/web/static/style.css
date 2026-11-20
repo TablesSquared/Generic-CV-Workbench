@@ -147,6 +147,18 @@ main { padding: 16px; }
   background: var(--panel2); border-radius: 4px;
 }
 
+.cliptools { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; align-items: center; font-size: 12px; }
+.cliptools button, .cliptools .splicebtn {
+  background: var(--panel2); border: 1px solid var(--border); color: var(--fg);
+  padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 12px;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+.cliptools button:hover:not(:disabled), .cliptools .splicebtn:hover { background: var(--border); }
+.cliptools button:disabled { opacity: 0.4; cursor: not-allowed; }
+.cliptools .btn { background: var(--accent); color: white; border-color: var(--accent); }
+.cliptools .btn:hover:not(:disabled) { background: #3a8ae0; }
+.splicebtn span { pointer-events: none; }
+
 /* panel */
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px;
          display: flex; flex-direction: column; gap: 8px; }

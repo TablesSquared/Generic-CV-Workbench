@@ -111,7 +111,24 @@
             </span>
           </div>
           <canvas id="timeline" class="timeline"
-                  x-effect="drawTimeline(project, classes, frames)"></canvas>
+                  x-effect="drawTimeline(project, classes, frames, inPoint, outPoint)"></canvas>
+          <div class="cliptools">
+            <button @click="inPoint = frame" title="Mark in (I)">⟮ in: <span x-text="inPoint ?? '—'"></span></button>
+            <button @click="outPoint = frame" title="Mark out (O)">out: <span x-text="outPoint ?? '—'"></span> ⟯</button>
+            <button @click="inPoint = null; outPoint = null">clear</button>
+            <button class="btn" @click="trimToNewProject()"
+                    :disabled="inPoint === null || outPoint === null || outPoint <= inPoint || busy.active">
+              Trim →
+            </button>
+            <label class="splicebtn">
+              <input type="file" accept="video/*" @change="splice('before', $event)" hidden>
+              <span>⟵ Prepend…</span>
+            </label>
+            <label class="splicebtn">
+              <input type="file" accept="video/*" @change="splice('after', $event)" hidden>
+              <span>Append… ⟶</span>
+            </label>
+          </div>
         </div>
 
         <aside class="panel">

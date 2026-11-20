@@ -45,6 +45,10 @@ function gcv() {
     dedupMsg: "",
     dedupTimer: null,
 
+    // --- video edit (trim / splice)
+    inPoint: null,
+    outPoint: null,
+
     // --- interaction state
     dragging: null,       // {mode: 'draw'|'move'|'resize', boxId?, handle?, startX, startY, origBox?}
     saveTimer: null,
@@ -178,6 +182,51 @@ function gcv() {
       tick();
     },
 
+    async trimToNewProject() {
+      if (!this.project || this.inPoint === null || this.outPoint === null) return;
+      if (this.outPoint <= this.inPoint) return;
+      this.startBusy(`Trimming frames ${this.inPoint}-${this.outPoint}…`, -1);
+      try {
+        const r = await fetch(`/api/projects/${this.project.id}/trim`, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({start: this.inPoint, end: this.outPoint}),
+        });
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        const meta = await r.json();
+        this.toast(`Trimmed → new project (${meta.total_frames} frames, boxes kept)`, "success");
+        await this.refreshProjects();
+        await this.loadProject(meta.id);
+        this.inPoint = this.outPoint = null;
+      } catch (e) {
+        this.toast("Trim failed: " + e.message, "error");
+      } finally {
+        this.stopBusy();
+      }
+    },
+
+    async splice(position, event) {
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file || !this.project) return;
+      this.startBusy(`${position === "before" ? "Prepending" : "Appending"} ${file.name}… (re-encoding)`, -1);
+      const fd = new FormData();
+      fd.append("video", file);
+      fd.append("position", position);
+      try {
+        const r = await fetch(`/api/projects/${this.project.id}/splice`, {method: "POST", body: fd});
+        if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+        const meta = await r.json();
+        this.toast(`Spliced → new project (${meta.total_frames} frames; re-label required)`, "success");
+        await this.refreshProjects();
+        await this.loadProject(meta.id);
+      } catch (e) {
+        this.toast("Splice failed: " + e.message, "error");
+      } finally {
+        this.stopBusy();
+      }
+    },
+
     fmtDuration(s) {
       s = Math.max(0, Math.round(s));
       if (s < 60) return s + "s";
@@ -185,7 +234,7 @@ function gcv() {
       return `${m}m ${r}s`;
     },
 
-    drawTimeline(project, classes, frames) {
+    drawTimeline(project, classes, frames, inPoint = null, outPoint = null) {
       // x-effect reads project/classes/frames so this redraws on any change
       if (!project) return;
       const c = document.getElementById("timeline");
@@ -214,6 +263,30 @@ function gcv() {
           ctx.fillRect(x, rowIdx * rowH + 2, Math.max(1, w / total), rowH - 2);
         }
       }
+      // trim range
+      if (inPoint !== null && outPoint !== null && outPoint > inPoint) {
+        const ix = (inPoint / total) * w;
+        const ox = (outPoint / total) * w;
+        ctx.fillStyle = "rgba(74, 158, 255, 0.18)";
+        ctx.fillRect(ix, 0, ox - ix, h);
+        ctx.strokeStyle = "rgba(74, 158, 255, 0.9)";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(ix, 0); ctx.lineTo(ix, h);
+        ctx.moveTo(ox, 0); ctx.lineTo(ox, h);
+        ctx.stroke();
+      } else {
+        if (inPoint !== null) {
+          const x = (inPoint / total) * w;
+          ctx.strokeStyle = "rgba(74, 158, 255, 0.9)";
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+        if (outPoint !== null) {
+          const x = (outPoint / total) * w;
+          ctx.strokeStyle = "rgba(74, 158, 255, 0.9)";
+          ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
+        }
+      }
+
       // playhead
       const px = ((this.frame || 0) / total) * w;
       ctx.strokeStyle = "rgba(255,255,255,0.8)";
@@ -609,6 +682,8 @@ function gcv() {
         const c = this.classes[idx];
         if (c) this.currentClass = c.id;
       }
+      else if (e.key === "i" || e.key === "I") { this.inPoint = this.frame; }
+      else if (e.key === "o" || e.key === "O") { this.outPoint = this.frame; }
     },
 
     // --------- autosave

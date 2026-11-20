@@ -21,7 +21,7 @@ from .storage import (
     read_json,
     write_json_atomic,
 )
-from .video import transcode_and_extract
+from .video import concat_videos, transcode_and_extract, trim_video
 from .. import plugins
 from ..plugins.base import Detection
 
@@ -279,6 +279,108 @@ def api_dedup_preview(pid: str):
     keep_pct = float(request.args.get("keep_pct", 0.5))
     ann = read_json(proj.annotations_path, {})
     return jsonify(preview_counts(proj.frames_dir, ann.get("frames", {}), keep_pct))
+
+
+@app.post("/api/projects/<pid>/trim")
+def api_trim(pid: str):
+    proj = get_project(pid)
+    if proj is None:
+        abort(404)
+    body = request.get_json(silent=True) or {}
+    try:
+        start_f = int(body["start"])
+        end_f = int(body["end"])
+    except (KeyError, TypeError, ValueError):
+        abort(400, description="expected JSON {start, end} frame indices")
+    meta = read_json(proj.meta_path, {})
+    fps = meta.get("fps", 10)
+    if end_f <= start_f:
+        abort(400, description="end must be greater than start")
+    start_s = start_f / fps
+    end_s = (end_f + 1) / fps
+
+    new_proj = new_project()
+    tmp = new_proj.root / "trim_src.mp4"
+    try:
+        trim_video(proj.video_path, tmp, start_s, end_s)
+        info = transcode_and_extract(
+            tmp, new_proj.video_path, new_proj.frames_dir, fps=fps,
+            max_duration_s=None,
+        )
+    except Exception as e:
+        delete_project(new_proj.id)
+        abort(500, description=f"trim failed: {e}")
+    finally:
+        tmp.unlink(missing_ok=True)
+
+    new_meta = {"name": f"{meta.get('name', pid)} [trim {start_f}-{end_f}]", **info}
+    write_json_atomic(new_proj.meta_path, new_meta)
+
+    # remap boxes: frame_i in source → (frame_i - start_f) in new project
+    src_ann = read_json(proj.annotations_path, {})
+    remapped_frames = {}
+    for key, boxes in (src_ann.get("frames") or {}).items():
+        try:
+            old_f = int(key)
+        except ValueError:
+            continue
+        if start_f <= old_f <= end_f:
+            remapped_frames[str(old_f - start_f)] = boxes
+    write_json_atomic(new_proj.annotations_path, {
+        "version": 1,
+        "fps": info["fps"],
+        "total_frames": info["total_frames"],
+        "classes": src_ann.get("classes", []),
+        "frames": remapped_frames,
+        "preset": src_ann.get("preset", {}),
+    })
+    return jsonify({"id": new_proj.id, **new_meta})
+
+
+@app.post("/api/projects/<pid>/splice")
+def api_splice(pid: str):
+    """Prepend / append an uploaded video to the project's video.
+    Form data: video (file), position = 'before' | 'after'. Boxes dropped."""
+    proj = get_project(pid)
+    if proj is None:
+        abort(404)
+    other = request.files.get("video")
+    if other is None or not other.filename:
+        abort(400, description="missing 'video' file field")
+    position = request.form.get("position", "after")
+    if position not in ("before", "after"):
+        abort(400, description="position must be 'before' or 'after'")
+    meta = read_json(proj.meta_path, {})
+    fps = meta.get("fps", 10)
+
+    new_proj = new_project()
+    other_raw = new_proj.root / f"other_{other.filename}"
+    other.save(str(other_raw))
+    merged = new_proj.root / "merged.mp4"
+    try:
+        sources = [other_raw, proj.video_path] if position == "before" else [proj.video_path, other_raw]
+        concat_videos(sources, merged)
+        info = transcode_and_extract(
+            merged, new_proj.video_path, new_proj.frames_dir, fps=fps,
+            max_duration_s=None,
+        )
+    except Exception as e:
+        delete_project(new_proj.id)
+        abort(500, description=f"splice failed: {e}")
+    finally:
+        other_raw.unlink(missing_ok=True)
+        merged.unlink(missing_ok=True)
+
+    new_meta = {"name": f"{meta.get('name', pid)} [+{position}]", **info}
+    write_json_atomic(new_proj.meta_path, new_meta)
+    write_json_atomic(new_proj.annotations_path, {
+        "version": 1,
+        "fps": info["fps"],
+        "total_frames": info["total_frames"],
+        "classes": read_json(proj.annotations_path, {}).get("classes", []),
+        "frames": {},
+    })
+    return jsonify({"id": new_proj.id, **new_meta})
 
 
 @app.get("/api/folders")
