@@ -49,6 +49,14 @@ function gcv() {
     inPoint: null,
     outPoint: null,
 
+    // --- drag-to-splice overlay
+    dragFile: false,
+    dragDepth: 0,
+    dragZone: null,
+
+    // --- right-click context menu
+    ctxMenu: {open: false, x: 0, y: 0, type: "", target: null},
+
     // --- interaction state
     dragging: null,       // {mode: 'draw'|'move'|'resize', boxId?, handle?, startX, startY, origBox?}
     saveTimer: null,
@@ -208,6 +216,10 @@ function gcv() {
     async splice(position, event) {
       const file = event.target.files[0];
       event.target.value = "";
+      await this.spliceFile(position, file);
+    },
+
+    async spliceFile(position, file) {
       if (!file || !this.project) return;
       this.startBusy(`${position === "before" ? "Prepending" : "Appending"} ${file.name}… (re-encoding)`, -1);
       const fd = new FormData();
@@ -225,6 +237,141 @@ function gcv() {
       } finally {
         this.stopBusy();
       }
+    },
+
+    // ---------- drag-to-splice ----------
+    onEditorDragEnter(e) {
+      if (!this.project || !e.dataTransfer || !Array.from(e.dataTransfer.types).includes("Files")) return;
+      this.dragDepth++;
+      this.dragFile = true;
+    },
+    onEditorDragLeave(e) {
+      if (!this.dragFile) return;
+      this.dragDepth--;
+      if (this.dragDepth <= 0) {
+        this.dragFile = false;
+        this.dragDepth = 0;
+        this.dragZone = null;
+      }
+    },
+    onEditorDrop(e, position) {
+      const file = e.dataTransfer.files[0];
+      this.dragFile = false; this.dragDepth = 0; this.dragZone = null;
+      if (file) this.spliceFile(position, file);
+    },
+
+    // ---------- right-click context menu ----------
+    openContextMenu(e, type) {
+      if (!this.project) return;
+      // margin so the menu doesn't fall off the viewport
+      const maxX = window.innerWidth - 220;
+      const maxY = window.innerHeight - 260;
+      let target = null;
+      if (type === "canvas") {
+        const p = this.stageCoords(e);
+        const hit = this.hitTest(p.x, p.y);
+        if (hit) {
+          this.selectedBoxId = hit.box.id;
+          this.redraw();
+          target = hit.box;
+          type = "box";
+        }
+      } else if (type === "timeline") {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const t = (e.clientX - rect.left) / rect.width;
+        target = Math.max(0, Math.min(this.project.total_frames - 1,
+                 Math.round(t * this.project.total_frames)));
+      }
+      this.ctxMenu = {
+        open: true,
+        x: Math.min(e.clientX, maxX),
+        y: Math.min(e.clientY, maxY),
+        type, target,
+      };
+    },
+
+    ctxMenuItems() {
+      const t = this.ctxMenu.type;
+      if (t === "box") {
+        const b = this.ctxMenu.target;
+        const items = [
+          {label: "Delete box", danger: true, action: () => b && this.deleteBox(b.id)},
+          {label: "Duplicate to next frame", action: () => this.duplicateBoxToNext(b)},
+          {label: "Duplicate forward 10 frames", action: () => this.duplicateBoxForward(b, 10)},
+        ];
+        for (const c of this.classes) {
+          items.push({
+            label: `Set class → ${c.name}`,
+            action: () => { if (b) { b.id; b.class_id = c.id; this.redraw(); this.save(); } },
+          });
+        }
+        return items;
+      }
+      if (t === "canvas") {
+        return [
+          {label: "Clear all boxes on this frame", danger: true,
+           action: () => { this.frames[this.frame] = []; this.redraw(); this.save(); }},
+          {label: "Copy boxes from previous frame",
+           action: () => this.copyBoxesFromPrev()},
+          {label: "Copy boxes from next frame",
+           action: () => this.copyBoxesFromNext()},
+        ];
+      }
+      if (t === "timeline") {
+        const f = this.ctxMenu.target;
+        return [
+          {label: `Jump to frame ${f}`, action: () => { this.frame = f; this.seekFrame(); }},
+          {label: `Mark in here (${f})`, action: () => { this.inPoint = f; }},
+          {label: `Mark out here (${f})`, action: () => { this.outPoint = f; }},
+          {label: "Clear in/out", action: () => { this.inPoint = null; this.outPoint = null; }},
+        ];
+      }
+      return [];
+    },
+
+    duplicateBoxToNext(b) {
+      if (!b || this.frame + 1 >= this.project.total_frames) return;
+      const nf = this.frame + 1;
+      (this.frames[nf] ||= []).push({
+        ...b,
+        id: "b_" + Math.random().toString(36).slice(2, 8),
+        source: "manual",
+      });
+      this.save();
+      this.step(1);
+    },
+
+    duplicateBoxForward(b, n) {
+      if (!b) return;
+      for (let i = 1; i <= n && this.frame + i < this.project.total_frames; i++) {
+        (this.frames[this.frame + i] ||= []).push({
+          ...b,
+          id: "b_" + Math.random().toString(36).slice(2, 8),
+          source: "manual",
+        });
+      }
+      this.save();
+      this.redraw();
+    },
+
+    copyBoxesFromPrev() {
+      const prev = this.frames[this.frame - 1];
+      if (!prev || prev.length === 0) { this.toast("no boxes on previous frame", "error"); return; }
+      this.frames[this.frame] = prev.map(b => ({
+        ...b, id: "b_" + Math.random().toString(36).slice(2, 8), source: "manual",
+      }));
+      this.redraw();
+      this.save();
+    },
+
+    copyBoxesFromNext() {
+      const nxt = this.frames[this.frame + 1];
+      if (!nxt || nxt.length === 0) { this.toast("no boxes on next frame", "error"); return; }
+      this.frames[this.frame] = nxt.map(b => ({
+        ...b, id: "b_" + Math.random().toString(36).slice(2, 8), source: "manual",
+      }));
+      this.redraw();
+      this.save();
     },
 
     fmtDuration(s) {

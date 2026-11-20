@@ -85,11 +85,16 @@
     </template>
 
     <template x-if="project">
-      <section class="editor">
+      <section class="editor"
+               @dragenter.prevent="onEditorDragEnter($event)"
+               @dragleave.prevent="onEditorDragLeave($event)"
+               @dragover.prevent>
         <div class="stage">
-          <div class="videowrap" @mousedown="onDown($event)"
-                                 @mousemove="onMove($event)"
-                                 @mouseup="onUp($event)">
+          <div class="videowrap"
+               @mousedown="onDown($event)"
+               @mousemove="onMove($event)"
+               @mouseup="onUp($event)"
+               @contextmenu.prevent="openContextMenu($event, 'canvas')">
             <video id="vid" :src="`/api/projects/${project.id}/video`"
                    preload="auto"
                    @timeupdate="onTime()"
@@ -111,6 +116,7 @@
             </span>
           </div>
           <canvas id="timeline" class="timeline"
+                  @contextmenu.prevent="openContextMenu($event, 'timeline')"
                   x-effect="drawTimeline(project, classes, frames, inPoint, outPoint)"></canvas>
           <div class="cliptools">
             <button @click="inPoint = frame" title="Mark in (I)">⟮ in: <span x-text="inPoint ?? '—'"></span></button>
@@ -222,6 +228,35 @@
       </section>
     </template>
   </main>
+
+  <!-- DRAG OVERLAY: appears when dragging a video onto the editor -->
+  <div class="drag-overlay" x-show="dragFile" x-transition.opacity>
+    <div class="drop-zone prepend"
+         @dragover.prevent @dragenter.prevent="dragZone='before'"
+         @drop.prevent="onEditorDrop($event, 'before')"
+         :class="{hover: dragZone==='before'}">
+      <div>⟵</div><div>Prepend</div>
+    </div>
+    <div class="drop-zone append"
+         @dragover.prevent @dragenter.prevent="dragZone='after'"
+         @drop.prevent="onEditorDrop($event, 'after')"
+         :class="{hover: dragZone==='after'}">
+      <div>⟶</div><div>Append</div>
+    </div>
+  </div>
+
+  <!-- CONTEXT MENU -->
+  <div class="context-menu" x-show="ctxMenu.open" x-transition.opacity
+       :style="`left: ${ctxMenu.x}px; top: ${ctxMenu.y}px`"
+       @click.outside="ctxMenu.open = false"
+       @contextmenu.prevent>
+    <template x-for="item in ctxMenuItems()" :key="item.label">
+      <button class="context-item" :class="{divider: item.divider, danger: item.danger}"
+              :disabled="item.disabled"
+              @click="item.action && item.action(); ctxMenu.open = false"
+              x-text="item.label"></button>
+    </template>
+  </div>
 
   <!-- TOASTS -->
   <div class="toasts">
