@@ -53,6 +53,9 @@ def new_project() -> Project:
 
 
 def get_project(pid: str) -> Project | None:
+    # [cheesecake] "..", or a path in the id, must never leave the projects folder
+    if pid in ("", ".", "..") or Path(pid).name != pid:
+        return None
     root = data_dir() / pid
     if not root.is_dir():
         return None

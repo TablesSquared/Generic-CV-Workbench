@@ -64,10 +64,12 @@ def api_create():
     video = request.files.get("video")
     if video is None or not video.filename:
         abort(400, description="missing 'video' file field")
-    fps = int(request.args.get("fps", 10))
+    fps = request.args.get("fps", 10, type=int)
+    if not 1 <= fps <= 60:
+        abort(400, description="fps must be between 1 and 60")
 
     proj = new_project()
-    raw = proj.root / f"raw_{video.filename}"
+    raw = proj.root / f"raw{Path(video.filename).suffix}"
     video.save(str(raw))
     try:
         info = transcode_and_extract(raw, proj.video_path, proj.frames_dir, fps=fps)
@@ -212,6 +214,8 @@ def api_infer(pid: str):
                 progress=progress_cb, on_frame=on_frame_cb,
             )
 
+            # [cheesecake] read again: the user may have saved edits during the run
+            ann = read_json(proj.annotations_path, {})
             out_frames = ann.get("frames", {})
             if mode == "replace":
                 out_frames = {}
@@ -363,7 +367,7 @@ def api_splice(pid: str):
     fps = meta.get("fps", 10)
 
     new_proj = new_project()
-    other_raw = new_proj.root / f"other_{other.filename}"
+    other_raw = new_proj.root / f"other{Path(other.filename).suffix}"
     other.save(str(other_raw))
     merged = new_proj.root / "merged.mp4"
     try:

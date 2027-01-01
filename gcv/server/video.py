@@ -68,6 +68,7 @@ def transcode_and_extract(
             "ffmpeg", "-y", "-i", str(src),
             "-vf", f"fps={fps}",
             "-q:v", "3",
+            "-start_number", "0",  # [cheesecake] the web page counts frames from 0
             str(frames_dir / "%05d.jpg"),
         ],
         capture_output=True, check=True,

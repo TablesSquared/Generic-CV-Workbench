@@ -177,4 +177,5 @@ Each project folder holds `video.mp4`, `frames/`, `annotations.json` and `meta.j
 - There is no authentication. `--host 0.0.0.0` lets anyone on the network view and delete projects, so use it only on a network you trust.
 - The interface is not fully offline, because Alpine.js comes from a CDN.
 - LocateAnything-3B reports no real confidence (every box is 1.0), and skips a prompt on a frame if the GPU runs out of memory.
-- There are no automated tests in the repository.
+- Automated tests (`python -m pytest -q`) cover project storage, frame extraction and upload checks, not the interface or the models.
+- Projects made before 2027-01 number their frame images one higher than the interface does. Import the video again to get matching frames.
